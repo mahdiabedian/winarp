@@ -218,7 +218,7 @@ function updateOutput() {
       });
     } else if (state.tab === "throne") {
       data = buildThroneConfig(state.warp, state.wsList, opts);
-      profileCount = data.endpoints.length / 2;
+      profileCount = data.length;
     } else if (state.tab === "hiddify") {
       data = buildHiddifyConfig(state.warp, state.wsList, opts);
       profileCount = data.endpoints.length;

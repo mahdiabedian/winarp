@@ -17,7 +17,7 @@ Live Web App (English / فارسی): **https://mahdiabedian.github.io/winarp/**
 - A **Windscribe Pro** (or Build-a-Plan) account to download WireGuard `.conf` file(s) from the [Windscribe WireGuard Config Generator](https://windscribe.com/getconfig/wireguard).
 - One of these supported clients:
   - **Xray-core v26.x+** (e.g. recent v2rayNG, Happ, or v2rayN)
-  - **Throne** (sing-box with `masque` + `wireguard` endpoint support)
+  - **Throne** (recent Throne with bundled Xray `masque` support — imports each item as a single chained Custom Xray Config)
   - **Hiddify** (v5.5.5+ with `masque` outbound + `wireguard` endpoint support)
 
 ## WARP Registration Setup

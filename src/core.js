@@ -396,10 +396,7 @@ function defaultInbounds() {
   ];
 }
 
-export function buildXrayConfig({ warp, ws, opts = {} }) {
-  if (!warp) throw new Error("WARP key is not set.");
-  if (!ws) throw new Error("Windscribe config is not set.");
-
+function buildWireguardProxyOutbound({ ws, innerMtu = 1200, dialerProxy = "warp" }) {
   const innerHost = (ws.resolvedIp || ws.host || "").trim();
   const peer = {
     publicKey: ws.publicKey,
@@ -409,23 +406,33 @@ export function buildXrayConfig({ warp, ws, opts = {} }) {
   if (ws.presharedKey) peer.preSharedKey = ws.presharedKey;
   if (ws.allowedIPs && ws.allowedIPs.length > 0) peer.allowedIPs = ws.allowedIPs;
 
-  const innerMtu = Number(opts.innerMtu || 1200);
-  const wgOutbound = {
+  return {
     tag: "proxy",
     protocol: "wireguard",
     settings: {
       secretKey: ws.privateKey,
       address: ws.address && ws.address.length > 0 ? ws.address : ["10.0.0.2/32"],
       peers: [peer],
-      mtu: innerMtu,
+      mtu: Number(innerMtu || 1200),
       noKernelTun: true
     },
     streamSettings: {
       sockopt: {
-        dialerProxy: "warp"
+        dialerProxy
       }
     }
   };
+}
+
+export function buildXrayConfig({ warp, ws, opts = {} }) {
+  if (!warp) throw new Error("WARP key is not set.");
+  if (!ws) throw new Error("Windscribe config is not set.");
+
+  const wgOutbound = buildWireguardProxyOutbound({
+    ws,
+    innerMtu: opts.innerMtu,
+    dialerProxy: "warp"
+  });
 
   const masqueOutbound = buildMasqueOutbound(warp, opts, "warp");
   const { dns, routing } = buildDnsAndRouting(opts, ws.dns || []);
@@ -635,99 +642,34 @@ export function buildMobileList(warp, wsList, opts = {}) {
 export function buildThroneConfig(warp, wsList, opts = {}) {
   if (!warp) throw new Error("WARP key is not set.");
   const profiles = expandChainedProfiles(wsList, opts);
-  const mode = opts.mode === "h3" ? "h3" : "h2";
-  const includeV6 = opts.includeV6 !== false;
+  const seenRemarks = new Set();
 
-  const warpAddress = [ensureCidr(warp.v4, 32)];
-  if (includeV6 && warp.v6) {
-    warpAddress.push(ensureCidr(warp.v6, 128));
-  }
-
-  const multi = profiles.length > 1;
-  const seenTags = new Set(["direct", "proxy", "auto"]);
-  const masqueEndpoints = [];
-  const wgEndpoints = [];
-  const wgTags = [];
-
-  for (const { ws, ep, sni, index } of profiles) {
-    const warpTag = `warp-${index}`;
-    seenTags.add(warpTag);
-
-    masqueEndpoints.push({
-      type: "masque",
-      tag: warpTag,
-      server: ep.server,
-      server_port: Number(ep.port),
-      private_key: warp.priv,
-      peer_public_key: warp.pub,
-      http_version: mode === "h3" ? 3 : 2,
-      mtu: 1280,
-      address: warpAddress.slice(),
-      tls: { enabled: true, server_name: sni }
+  return profiles.map(({ ws, ep, sni }) => {
+    const wgOutbound = buildWireguardProxyOutbound({
+      ws,
+      innerMtu: opts.innerMtu,
+      dialerProxy: "warp"
     });
-
-    const wgTag = multi
-      ? makeUniqueTag(`WS ${ws.name} · ${formatHostPort(ep.server, ep.port)}`, seenTags)
-      : "proxy";
-    wgTags.push(wgTag);
-    wgEndpoints.push(
-      buildSingboxWgEndpoint({
-        tag: wgTag,
-        ws,
-        detour: warpTag,
-        innerMtu: opts.innerMtu
-      })
-    );
-  }
-
-  const outbounds = [{ type: "direct", tag: "direct" }];
-  if (multi) {
-    outbounds.push(
-      { type: "selector", tag: "proxy", outbounds: ["auto", ...wgTags], default: "auto" },
+    const masqueOutbound = buildMasqueOutbound(
+      warp,
       {
-        type: "urltest",
-        tag: "auto",
-        outbounds: wgTags.slice(),
-        url: "https://www.gstatic.com/generate_204",
-        interval: "3m",
-        tolerance: 50
-      }
+        ...opts,
+        masqueEndpoint: ep.server,
+        masquePort: ep.port,
+        sni
+      },
+      "warp"
     );
-  }
-
-  const dnsCandidates =
-    opts.useWsDns && wsList[0]?.dns?.length
-      ? wsList[0].dns
-      : String(opts.dns || "1.1.1.1")
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-  const firstPlainDns = dnsCandidates.find((d) => isIpAddress(d)) || "1.1.1.1";
-
-  const rules = [{ action: "sniff" }, { action: "hijack-dns", protocol: "dns" }];
-  if (opts.blockQuic !== false) {
-    rules.push({ action: "reject", protocol: "quic" });
-  }
-  rules.push({ action: "route", ip_is_private: true, outbound: "direct" });
-
-  return {
-    log: { level: "info" },
-    dns: {
-      servers: [
-        { tag: "dns-remote", type: "udp", server: firstPlainDns, detour: "proxy" },
-        { tag: "dns-local", type: "local" }
-      ],
-      final: "dns-remote"
-    },
-    inbounds: [{ type: "mixed", tag: "mixed-in", listen: "127.0.0.1", listen_port: 2080 }],
-    outbounds,
-    endpoints: [...masqueEndpoints, ...wgEndpoints],
-    route: {
-      rules,
-      final: "proxy",
-      default_domain_resolver: "dns-local"
-    }
-  };
+    const remarks = makeUniqueTag(
+      `WS ${ws.name} · ${formatHostPort(ep.server, ep.port)}`,
+      seenRemarks
+    );
+    return {
+      remarks,
+      log: { loglevel: "warning" },
+      outbounds: [wgOutbound, masqueOutbound]
+    };
+  });
 }
 
 export function buildHiddifyConfig(warp, wsList, opts = {}) {

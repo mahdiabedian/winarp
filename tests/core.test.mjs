@@ -309,7 +309,7 @@ test("buildMobileList expands variantsPerLocation with distinct endpoints, ports
   assert.equal(list[2].outbounds[1].settings.port, 8095);
 });
 
-test("buildThroneConfig chains WireGuard endpoints through MASQUE endpoints for single and multi variants", () => {
+test("buildThroneConfig outputs Xray configJsonArray where each entry is a single chained profile", () => {
   const warp = parseWarpKey(SAMPLE_WARP);
   const ws = parseWindscribeConf(
     "[Interface]\nPrivateKey=priv==\nAddress=10.5.5.5/32\n[Peer]\nPublicKey=pub==\nPresharedKey=psk==\nEndpoint=198.51.100.10:443",
@@ -322,21 +322,26 @@ test("buildThroneConfig chains WireGuard endpoints through MASQUE endpoints for 
     masquePort: 8443,
     sni: "tgju.org",
     innerMtu: 1180,
-    blockQuic: true
+    finalmask: true
   });
-  assert.equal(single.outbounds.length, 1);
-  assert.equal(single.endpoints.length, 2);
-  assert.equal(single.endpoints[0].type, "masque");
-  assert.equal(single.endpoints[0].tag, "warp-0");
-  assert.equal(single.endpoints[0].http_version, 2);
-  assert.equal(single.endpoints[0].server, "162.159.198.42");
-  assert.equal(single.endpoints[0].server_port, 8443);
-  assert.equal(single.endpoints[1].type, "wireguard");
-  assert.equal(single.endpoints[1].tag, "proxy");
-  assert.equal(single.endpoints[1].detour, "warp-0");
-  assert.equal(single.endpoints[1].mtu, 1180);
-  assert.equal(single.endpoints[1].peers[0].pre_shared_key, "psk==");
-  assert.ok(single.route.rules.some((r) => r.action === "reject" && r.protocol === "quic"));
+  assert.ok(Array.isArray(single));
+  assert.equal(single.length, 1);
+  assert.equal(single[0].remarks, "WS DE · 162.159.198.42:8443");
+  assert.equal(single[0].inbounds, undefined);
+  assert.equal(single[0].dns, undefined);
+  assert.equal(single[0].routing, undefined);
+  assert.equal(single[0].outbounds.length, 2);
+  assert.equal(single[0].outbounds[0].tag, "proxy");
+  assert.equal(single[0].outbounds[0].protocol, "wireguard");
+  assert.equal(single[0].outbounds[0].settings.mtu, 1180);
+  assert.equal(single[0].outbounds[0].settings.peers[0].preSharedKey, "psk==");
+  assert.equal(single[0].outbounds[0].streamSettings.sockopt.dialerProxy, "warp");
+  assert.equal(single[0].outbounds[1].tag, "warp");
+  assert.equal(single[0].outbounds[1].protocol, "masque");
+  assert.equal(single[0].outbounds[1].settings.address, "162.159.198.42");
+  assert.equal(single[0].outbounds[1].settings.port, 8443);
+  assert.deepEqual(single[0].outbounds[1].streamSettings.tlsSettings.alpn, ["h2"]);
+  assert.equal(single[0].outbounds[1].streamSettings.finalmask.tcp[0].type, "fragment");
 
   const multi = buildThroneConfig(warp, [ws], {
     mode: "h3",
@@ -347,17 +352,17 @@ test("buildThroneConfig chains WireGuard endpoints through MASQUE endpoints for 
     ],
     rotateSni: true,
     sni: "tgju.org",
-    blockQuic: false
+    finalmask: true
   });
-  assert.equal(multi.endpoints.length, 4);
-  assert.equal(multi.endpoints[0].http_version, 3);
-  assert.equal(multi.outbounds[1].tag, "proxy");
-  assert.equal(multi.outbounds[1].type, "selector");
-  assert.equal(multi.outbounds[2].tag, "auto");
-  assert.equal(multi.outbounds[2].type, "urltest");
-  assert.equal(multi.outbounds[2].outbounds.length, 2);
-  assert.notEqual(multi.endpoints[0].tls.server_name, multi.endpoints[1].tls.server_name);
-  assert.ok(!multi.route.rules.some((r) => r.protocol === "quic"));
+  assert.equal(multi.length, 2);
+  assert.equal(multi[0].remarks, "WS DE · 162.159.198.11:443");
+  assert.equal(multi[1].remarks, "WS DE · 162.159.198.22:8095");
+  assert.deepEqual(multi[0].outbounds[1].streamSettings.tlsSettings.alpn, ["h3"]);
+  assert.equal(multi[0].outbounds[1].streamSettings.finalmask.udp[0].type, "noise");
+  assert.notEqual(
+    multi[0].outbounds[1].streamSettings.tlsSettings.serverName,
+    multi[1].outbounds[1].streamSettings.tlsSettings.serverName
+  );
 });
 
 test("buildHiddifyConfig hides MASQUE outbounds with §hide§ and detours WireGuard endpoints through them", () => {
