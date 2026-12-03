@@ -1,19 +1,17 @@
-# Cloudflare Worker برای ثبت کلید WARP MASQUE
+# Cloudflare Worker for WARP MASQUE Registration
 
-مرورگر به‌صورت مستقیم به دلیل نبود هدرهای CORS نمی‌تواند به `api.cloudflareclient.com` درخواست بفرستد. این Worker یک پروکسی کوچک و بدون نیاز به بیلد است که یک حساب رایگان WARP با کلید ECDSA P-256 (حالت MASQUE) ثبت کرده و خروجی JSON سازگار با `usque` را برمی‌گرداند.
+Browsers cannot call `api.cloudflareclient.com` directly due to missing CORS headers. This standalone, zero-dependency Worker registers a free Cloudflare WARP account with an ECDSA P-256 MASQUE device key and returns `usque`-compatible JSON with `Access-Control-Allow-Origin: *`.
 
-## روش ۱: کپی-پیست در داشبورد Cloudflare (ساده‌ترین)
+## Option 1: Cloudflare Dashboard (Copy-Paste)
 
-1. وارد پنل رایگان [Cloudflare Workers](https://dash.cloudflare.com/) شوید.
-2. گزینه‌ی **Create** → **Create Worker** را بزنید و یک نام انتخاب کنید (مثلاً `winarp-warp`).
-3. روی **Deploy** کلیک کنید، سپس **Edit code** را بزنید.
-4. تمام کد داخل فایل `worker.js` این پوشه را کپی و جایگزین کد پیش‌فرض کنید.
-5. روی **Deploy** کلیک کنید.
-6. آدرس Worker (مثلاً `https://winarp-warp.<your-subdomain>.workers.dev/`) را در صفحه‌ی WinARP در فیلد **Registration API URL** وارد کنید.
+1. Sign in to the free [Cloudflare Workers](https://dash.cloudflare.com/) dashboard.
+2. Click **Create** → **Create Worker** and choose a name (e.g. `winarp-warp`).
+3. Click **Deploy**, then **Edit code**.
+4. Replace the default script with the entire contents of [`worker.js`](worker.js).
+5. Click **Deploy**.
+6. Paste your Worker URL (e.g. `https://winarp-warp.<your-subdomain>.workers.dev/`) into WinARP's **Registration API URL** field.
 
-## روش ۲: استقرار با Wrangler CLI
-
-در یک پوشه‌ی موقت یا کنار `worker.js`:
+## Option 2: Wrangler CLI
 
 ```bash
 npm i -g wrangler
@@ -21,9 +19,9 @@ wrangler login
 wrangler deploy worker/worker.js --name winarp-warp --compatibility-date 2025-01-01
 ```
 
-## نکته‌ی مهم برای اینترنت ایران
+## Censored Networks Tip
 
-دامنه‌ی پیش‌فرض `*.workers.dev` در بسیاری از اپراتورهای ایران فیلتر یا کند است:
+Default `*.workers.dev` subdomains are throttled or blocked on some ISPs (including in Iran):
 
-- **بهترین کار:** یک دامنه‌ی شخصی به Cloudflare متصل کنید و در تنظیمات Worker بخش **Settings → Domains & Routes** یک زیردامنه‌ی اختصاصی (مثلاً `warp-api.yourdomain.com`) اضافه کنید.
-- **روش جایگزین:** در صورت در دسترس نبودن Worker، می‌توانید به‌صورت لوکال روی سیستم خودتان با Node.js دستور `node scripts/register.mjs` را اجرا کنید و خروجی JSON آن را داخل صفحه‌ی WinARP کپی کنید.
+- **Recommended:** Attach a custom domain you own to Cloudflare and bind a route/custom domain (e.g. `warp-api.yourdomain.com`) under **Settings → Domains & Routes**.
+- **Fallback:** Run `node scripts/register.mjs` locally with Node.js v20+ and paste the JSON output directly into the WinARP web page.

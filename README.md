@@ -1,57 +1,59 @@
 # WinARP
 
-تولیدکنندهٔ استاتیک کانفیگ **Xray-core** برای زنجیره‌سازی **Cloudflare WARP MASQUE** (لایهٔ بیرونی ضد فیلتر) به **Windscribe WireGuard** (لایهٔ داخلی و IP خروجی نهایی).
+Static **Xray-core** config generator that chains **Cloudflare WARP MASQUE** (outer circumvention layer) to **Windscribe WireGuard** (inner layer and final exit IP).
 
-## نحوهٔ کار
+Live Web App (English / فارسی): **https://mahdiabedian.github.io/winarp/**
 
-1. ترافیک ابتدا از طریق پروتکل **MASQUE** (به‌طور پیش‌فرض `h2` روی TLS/TCP که پایداری و سازگاری تاییدشده دارد، و به‌صورت اختیاری `h3` روی QUIC) به سرورهای Cloudflare می‌رود تا برای سیستم‌های فیلترینگ شبیه ترافیک عادی HTTPS به نظر برسد.
-2. تونل **WireGuard** مربوط به حساب **Windscribe Pro** شما از طریق `dialerProxy` از داخل تونل MASQUE عبور می‌کند.
-3. IP خروجی نهایی شما همان سرور Windscribe دلخواهتان خواهد بود و نه Cloudflare.
+## How It Works
 
-> **نکته امنیتی:** این ابزار کاملاً سمت کلاینت (مرورگر) اجرا می‌شود و هیچ رمز عبوری از Windscribe دریافت نمی‌کند. خروجی JSON حاوی کلیدهای خصوصی شماست؛ آن را منتشر نکنید.
+1. Traffic first connects to Cloudflare edge via **MASQUE** (`h2` over TLS/TCP by default for stability, or optional `h3` over HTTP/3 QUIC) so network filters only see standard HTTPS/QUIC traffic to Cloudflare.
+2. Your **Windscribe Pro** WireGuard outbound (`proxy`) tunnels through the MASQUE outbound (`warp`) using Xray's `streamSettings.sockopt.dialerProxy`.
+3. Your final exit IP is your chosen Windscribe server, not Cloudflare.
 
-## پیش‌نیازها
+> **Security note:** Everything runs locally in your browser/CLI. WinARP never asks for your Windscribe password or calls Windscribe APIs. The generated JSON contains your WARP and Windscribe private keys—never share it publicly.
 
-- حساب **Windscribe Pro** (یا Build-a-Plan) برای دانلود فایل(های) `.conf` از [Windscribe WireGuard Config Generator](https://windscribe.com/getconfig/wireguard)
-- کلاینت با هستهٔ **Xray-core v26.x** یا جدیدتر (مانند v2rayNG، Happ یا v2rayN جدید) که پروتکل `masque` را پشتیبانی کند.
+## Prerequisites
 
-## راه‌اندازی ثبت‌نام خودکار WARP
+- A **Windscribe Pro** (or Build-a-Plan) account to download WireGuard `.conf` file(s) from the [Windscribe WireGuard Config Generator](https://windscribe.com/getconfig/wireguard).
+- A client running **Xray-core v26.x+** with `masque` outbound support (e.g. recent v2rayNG, Happ, or v2rayN).
 
-به دلیل محدودیت CORS در مرورگر، برای ثبت‌نام خودکار کلید WARP بدون نیاز به ابزار جانبی، فایل [`worker/worker.js`](worker/worker.js) را روی یک Cloudflare Worker رایگان مستقر کنید (راهنمای کامل در [`worker/README.md`](worker/README.md)).
+## WARP Registration Setup
 
-همچنین می‌توانید کلید WARP را با Node.js (نسخهٔ ۲۰ به بالا) به‌صورت لوکال تولید کنید:
+Browsers cannot call `api.cloudflareclient.com` directly because Cloudflare's registration endpoint does not send CORS headers. To enable one-click in-browser registration, deploy [`worker/worker.js`](worker/README.md) to your own free Cloudflare Worker.
+
+Alternatively, register a WARP MASQUE key locally with Node.js (v20+):
 
 ```bash
 node scripts/register.mjs > warp.secret.json
 ```
 
-سپس فایل JSON را در صفحه آپلود یا پیست کنید.
+Then upload or paste the generated JSON into the web UI.
 
-## اجرای لوکال رابط وب
+## Local Web UI
 
-چون صفحه از ES Modules استفاده می‌کند، برای اجرا باید آن را روی یک وب‌سرور ساده باز کنید (یا روی GitHub Pages قرار دهید):
+Because the app uses ES modules, serve the directory over HTTP:
 
 ```bash
 python3 -m http.server 8080
 ```
 
-سپس آدرس `http://localhost:8080` را در مرورگر باز کنید.
+Then open `http://localhost:8080`.
 
-## ساخت و تست از خط فرمان (CLI)
+## CLI Usage & End-to-End Test
 
-تولید کانفیگ موبایل (لیست JSON) یا دسکتاپ:
+Generate a mobile JSON list or single desktop config:
 
 ```bash
 node scripts/build.mjs --warp warp.secret.json --conf Germany.conf --out winarp.json
 ```
 
-تست اتصال واقعی زنجیره روی لینوکس با هستهٔ Xray:
+Test the live chain on Linux with an Xray binary:
 
 ```bash
 ./scripts/test-chain.sh warp.secret.json Germany.conf /path/to/xray h2
 ```
 
-## اجرای تست‌های واحد
+## Unit Tests
 
 ```bash
 node --test tests/

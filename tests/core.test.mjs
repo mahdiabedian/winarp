@@ -9,6 +9,7 @@ import {
   parseWindscribeConf
 } from "../src/core.js";
 import { extractSec1FromPkcs8 } from "../src/warp-register.js";
+import { STRINGS, t } from "../src/i18n.js";
 
 const SAMPLE_WARP = {
   private_key: "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIAtX4i3k\n-----END EC PRIVATE KEY-----",
@@ -36,8 +37,8 @@ test("parseWarpKey accepts usque, worker, and Masque-Generator {content} shapes"
 });
 
 test("parseWarpKey rejects missing required fields or failure responses", () => {
-  assert.throws(() => parseWarpKey(""), /خالی/);
-  assert.throws(() => parseWarpKey("{bad"), /معتبر نیست/);
+  assert.throws(() => parseWarpKey(""), /empty/);
+  assert.throws(() => parseWarpKey("{bad"), /Invalid WARP key JSON/);
   assert.throws(() => parseWarpKey({ success: false, message: "rate limited" }), /rate limited/);
   assert.throws(() => parseWarpKey({ private_key: "a", ipv4: "172.16.0.2" }), /endpoint_pub_key/);
 });
@@ -197,4 +198,12 @@ test("extractSec1FromPkcs8 extracts SEC1 ECPrivateKey with prime256v1 OID", asyn
   // Contains prime256v1 OID (1.2.840.10045.3.1.7)
   const hex = Buffer.from(sec1).toString("hex");
   assert.ok(hex.includes("a00a06082a8648ce3d030107"));
+});
+
+test("i18n dictionaries have matching keys and interpolation works", () => {
+  const enKeys = Object.keys(STRINGS.en).sort();
+  const faKeys = Object.keys(STRINGS.fa).sort();
+  assert.deepEqual(enKeys, faKeys);
+  assert.equal(t("en", "outReadyMobile", { count: 3 }), "Ready (3 profile(s)).");
+  assert.equal(t("fa", "outReadyMobile", { count: 3 }), "خروجی آماده است (3 پروفایل).");
 });

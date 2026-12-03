@@ -5,22 +5,60 @@ import {
   parseWarpKey,
   parseWindscribeConf
 } from "./src/core.js";
+import { t } from "./src/i18n.js";
 
 const STORAGE_API_KEY = "winarp_api_url";
+const STORAGE_LANG_KEY = "winarp_lang";
 
 const $ = (id) => document.getElementById(id);
 
 const state = {
+  lang: localStorage.getItem(STORAGE_LANG_KEY) === "fa" ? "fa" : "en",
   warp: null,
+  warpSourceKey: "",
+  warpSourceRaw: "",
   wsList: [],
   tab: "mobile", // "mobile" | "desktop"
   desktopIndex: 0
 };
 
+function tr(key, vars) {
+  return t(state.lang, key, vars);
+}
+
 function setStatus(id, text, cls = "") {
   const el = $(id);
   el.textContent = text;
   el.className = cls ? `status ${cls}` : "status";
+}
+
+function applyLang(lang) {
+  state.lang = lang === "fa" ? "fa" : "en";
+  localStorage.setItem(STORAGE_LANG_KEY, state.lang);
+
+  document.documentElement.lang = state.lang;
+  document.documentElement.dir = state.lang === "fa" ? "rtl" : "ltr";
+  document.title = tr("pageTitle");
+  $("btnLang").textContent = tr("langToggle");
+
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    el.textContent = tr(el.dataset.i18n);
+  });
+  document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+    el.innerHTML = tr(el.dataset.i18nHtml);
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    el.placeholder = tr(el.dataset.i18nPlaceholder);
+  });
+
+  if (state.warp) {
+    const srcLabel = state.warpSourceKey ? tr(state.warpSourceKey) : state.warpSourceRaw;
+    setStatus("warpStatus", tr("warpStatusLoaded", { source: srcLabel }), "ok");
+  } else {
+    setStatus("warpStatus", tr("warpStatusIdle"));
+  }
+
+  renderWsList();
 }
 
 async function resolveEndpoint(host) {
@@ -82,7 +120,7 @@ function updateOutput() {
     outEl.value = "";
     copyBtn.disabled = true;
     dlBtn.disabled = true;
-    setStatus("outStatus", "برای ساخت خروجی، کلید WARP و حداقل یک فایل .conf اضافه کنید.");
+    setStatus("outStatus", tr("outStatusIdle"));
     return;
   }
 
@@ -91,14 +129,14 @@ function updateOutput() {
     outEl.value = "";
     copyBtn.disabled = true;
     dlBtn.disabled = true;
-    setStatus("outStatus", "خطا: پورت MASQUE باید بین 1 تا 65535 باشد.", "err");
+    setStatus("outStatus", tr("outErrPort"), "err");
     return;
   }
   if (opts.innerMtu < 576 || opts.innerMtu > 1420) {
     outEl.value = "";
     copyBtn.disabled = true;
     dlBtn.disabled = true;
-    setStatus("outStatus", "خطا: MTU داخلی باید بین 576 تا 1420 باشد.", "err");
+    setStatus("outStatus", tr("outErrMtu"), "err");
     return;
   }
 
@@ -116,23 +154,26 @@ function updateOutput() {
 
     const unresolved = state.wsList.filter((w) => !w.resolvedIp && !isIpAddress(w.host));
     if (unresolved.length > 0) {
+      const sep = state.lang === "fa" ? "، " : ", ";
       setStatus(
         "outStatus",
-        `آماده است؛ اما IP سرور برای ${unresolved.map((u) => u.name).join("، ")} با DoH پیدا نشد و از دامنه استفاده شده است (در صورت مشکل، IP را دستی وارد کنید).`,
+        tr("outWarnUnresolved", { names: unresolved.map((u) => u.name).join(sep) }),
         "warn"
       );
     } else {
-      setStatus(
-        "outStatus",
-        `خروجی آماده است (${state.tab === "mobile" ? `${state.wsList.length} پروفایل` : state.wsList[Math.min(state.desktopIndex, state.wsList.length - 1)].name}).`,
-        "ok"
-      );
+      const msg =
+        state.tab === "mobile"
+          ? tr("outReadyMobile", { count: state.wsList.length })
+          : tr("outReadyDesktop", {
+              name: state.wsList[Math.min(state.desktopIndex, state.wsList.length - 1)].name
+            });
+      setStatus("outStatus", msg, "ok");
     }
   } catch (err) {
     outEl.value = "";
     copyBtn.disabled = true;
     dlBtn.disabled = true;
-    setStatus("outStatus", `خطا در ساخت کانفیگ: ${err.message}`, "err");
+    setStatus("outStatus", tr("outErrBuild", { msg: err.message }), "err");
   }
 }
 
@@ -148,11 +189,14 @@ function renderWarpMeta() {
   box.classList.add("show");
 }
 
-function applyWarpData(input, sourceLabel) {
+function applyWarpData(input, sourceKey, sourceRaw = "") {
   const parsed = parseWarpKey(input);
   state.warp = parsed;
+  state.warpSourceKey = sourceKey;
+  state.warpSourceRaw = sourceRaw;
   renderWarpMeta();
-  setStatus("warpStatus", `کلید WARP با موفقیت بارگذاری شد (${sourceLabel}).`, "ok");
+  const srcLabel = sourceKey ? tr(sourceKey) : sourceRaw;
+  setStatus("warpStatus", tr("warpStatusLoaded", { source: srcLabel }), "ok");
   updateOutput();
 }
 
@@ -176,13 +220,13 @@ function renderWsList() {
   listEl.innerHTML = "";
 
   if (state.wsList.length === 0) {
-    setStatus("wsStatus", "هنوز هیچ کانفیگ Windscribe اضافه نشده است.");
+    setStatus("wsStatus", tr("wsStatusIdle"));
     renderDesktopSelector();
     updateOutput();
     return;
   }
 
-  setStatus("wsStatus", `${state.wsList.length} لوکیشن Windscribe آماده است.`, "ok");
+  setStatus("wsStatus", tr("wsStatusCount", { count: state.wsList.length }), "ok");
 
   state.wsList.forEach((ws, idx) => {
     const item = document.createElement("div");
@@ -208,13 +252,15 @@ function renderWsList() {
 
     const ipLabel = document.createElement("span");
     ipLabel.className = "hint";
-    ipLabel.textContent = "IP سرور:";
+    ipLabel.textContent = tr("wsServerIpLabel");
 
     const ipInput = document.createElement("input");
     ipInput.type = "text";
     ipInput.className = "ltr";
     ipInput.value = ws.resolvedIp || "";
-    ipInput.placeholder = ws.resolving ? "در حال یافتن IP..." : "IP را دستی وارد کنید";
+    ipInput.placeholder = ws.resolving
+      ? tr("wsIpPlaceholderResolving")
+      : tr("wsIpPlaceholderManual");
     ipInput.addEventListener("input", () => {
       ws.resolvedIp = ipInput.value.trim();
       updateOutput();
@@ -223,13 +269,13 @@ function renderWsList() {
     const stateHint = document.createElement("span");
     stateHint.className = "hint";
     if (ws.resolving) {
-      stateHint.textContent = "در حال استعلام DoH...";
+      stateHint.textContent = tr("wsIpResolving");
     } else if (ws.resolvedIp) {
       stateHint.style.color = "var(--ok)";
-      stateHint.textContent = "تأیید شده";
+      stateHint.textContent = tr("wsIpResolved");
     } else {
       stateHint.style.color = "var(--warn)";
-      stateHint.textContent = "DoH ناموفق بود — در صورت نیاز IP را دستی وارد کنید";
+      stateHint.textContent = tr("wsIpFailed");
     }
 
     ipWrap.append(ipLabel, ipInput, stateHint);
@@ -238,7 +284,7 @@ function renderWsList() {
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "btn danger";
-    delBtn.textContent = "حذف";
+    delBtn.textContent = tr("btnRemove");
     delBtn.addEventListener("click", () => {
       state.wsList.splice(idx, 1);
       renderWsList();
@@ -266,13 +312,17 @@ async function addWindscribeConf(text, filename) {
   }
 }
 
-// Init saved API URL
+// Init saved API URL & language
 const savedApiUrl = localStorage.getItem(STORAGE_API_KEY) || "";
 $("apiUrl").value = savedApiUrl;
 if (savedApiUrl) {
   const presetOpt = Array.from($("apiPreset").options).find((o) => o.value === savedApiUrl);
   if (presetOpt) $("apiPreset").value = savedApiUrl;
 }
+
+$("btnLang").addEventListener("click", () => {
+  applyLang(state.lang === "en" ? "fa" : "en");
+});
 
 $("apiPreset").addEventListener("change", () => {
   const val = $("apiPreset").value;
@@ -292,14 +342,14 @@ $("apiUrl").addEventListener("input", () => {
 $("btnRegister").addEventListener("click", async () => {
   const url = $("apiUrl").value.trim();
   if (!url) {
-    setStatus("warpStatus", "لطفاً آدرس Worker ثبت‌نام را وارد کنید یا یکی از سرویس‌های پیش‌فرض را انتخاب نمایید.", "err");
+    setStatus("warpStatus", tr("warpStatusMissingUrl"), "err");
     return;
   }
 
   const btn = $("btnRegister");
   btn.disabled = true;
-  btn.textContent = "در حال ثبت حساب WARP...";
-  setStatus("warpStatus", "در حال ارسال درخواست ثبت‌نام...");
+  btn.textContent = tr("btnRegisterBusy");
+  setStatus("warpStatus", tr("warpStatusSending"));
 
   try {
     const res = await fetch(url, {
@@ -313,19 +363,21 @@ $("btnRegister").addEventListener("click", async () => {
     try {
       data = JSON.parse(text);
     } catch (_) {
-      throw new Error(`پاسخ سرور JSON معتبر نبود (HTTP ${res.status}): ${text.trim().slice(0, 120)}`);
+      throw new Error(
+        tr("warpStatusInvalidResp", { status: res.status, snippet: text.trim().slice(0, 120) })
+      );
     }
     if (!res.ok || data?.success === false) {
       const msg = data?.message || `HTTP ${res.status}`;
       const isRl = res.status === 429 || /1015|rate/i.test(msg);
-      throw new Error(isRl ? `محدودیت درخواست Cloudflare (Rate Limit): ${msg}` : msg);
+      throw new Error(isRl ? tr("warpStatusRateLimit", { msg }) : msg);
     }
-    applyWarpData(data, "ثبت‌نام آنلاین");
+    applyWarpData(data, "warpSourceOnline");
   } catch (err) {
-    setStatus("warpStatus", `خطا در ثبت حساب WARP: ${err.message}`, "err");
+    setStatus("warpStatus", tr("warpStatusRegError", { msg: err.message }), "err");
   } finally {
     btn.disabled = false;
-    btn.textContent = "ثبت حساب جدید WARP";
+    btn.textContent = tr("btnRegister");
   }
 });
 
@@ -335,9 +387,9 @@ $("btnToggleWarpPaste").addEventListener("click", () => {
 
 $("btnParseWarp").addEventListener("click", () => {
   try {
-    applyWarpData($("warpJsonInput").value, "ورودی متنی");
+    applyWarpData($("warpJsonInput").value, "warpSourcePaste");
   } catch (err) {
-    setStatus("warpStatus", `خطا: ${err.message}`, "err");
+    setStatus("warpStatus", tr("warpStatusParseErr", { msg: err.message }), "err");
   }
 });
 
@@ -346,9 +398,9 @@ $("warpFile").addEventListener("change", async (e) => {
   if (!file) return;
   try {
     const text = await file.text();
-    applyWarpData(text, file.name);
+    applyWarpData(text, "", file.name);
   } catch (err) {
-    setStatus("warpStatus", `خطا در خواندن فایل ${file.name}: ${err.message}`, "err");
+    setStatus("warpStatus", tr("warpStatusFileErr", { name: file.name, msg: err.message }), "err");
   } finally {
     e.target.value = "";
   }
@@ -361,7 +413,7 @@ $("wsFiles").addEventListener("change", async (e) => {
       const text = await file.text();
       await addWindscribeConf(text, file.name);
     } catch (err) {
-      setStatus("wsStatus", `خطا در فایل ${file.name}: ${err.message}`, "err");
+      setStatus("wsStatus", tr("wsFileErr", { name: file.name, msg: err.message }), "err");
     }
   }
   e.target.value = "";
@@ -379,7 +431,7 @@ $("btnAddWsPaste").addEventListener("click", async () => {
     $("wsPasteText").value = "";
     $("wsPasteName").value = "";
   } catch (err) {
-    setStatus("wsStatus", `خطا در کانفیگ متنی: ${err.message}`, "err");
+    setStatus("wsStatus", tr("wsPasteErr", { msg: err.message }), "err");
   }
 });
 
@@ -440,11 +492,11 @@ $("btnCopy").addEventListener("click", async () => {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
-    setStatus("outStatus", "کانفیگ با موفقیت کپی شد.", "ok");
+    setStatus("outStatus", tr("outCopied"), "ok");
   } catch (_) {
     $("outputText").select();
     document.execCommand("copy");
-    setStatus("outStatus", "کانفیگ کپی شد.", "ok");
+    setStatus("outStatus", tr("outCopied"), "ok");
   }
 });
 
@@ -460,3 +512,5 @@ $("btnDownload").addEventListener("click", () => {
   a.click();
   URL.revokeObjectURL(url);
 });
+
+applyLang(state.lang);

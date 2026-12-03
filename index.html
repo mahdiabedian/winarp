@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fa" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WinARP | تولید کانفیگ Windscribe روی WARP MASQUE برای Xray</title>
+  <title>WinARP | Windscribe over WARP MASQUE Config Generator for Xray</title>
   <style>
     :root {
       --bg: #000;
@@ -44,11 +44,18 @@
       justify-content: space-between;
       gap: 10px;
     }
+    .hdr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
     h1 {
       margin: 0;
       font-size: 1.25rem;
       letter-spacing: -0.01em;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 10px;
     }
@@ -65,6 +72,22 @@
       color: var(--warn);
       border-color: rgba(251, 191, 36, 0.35);
       background: rgba(251, 191, 36, 0.08);
+    }
+    .lang-btn {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid #35353d;
+      background: #141418;
+      color: var(--tx);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lang-btn:hover {
+      background: #1f1f26;
+      border-color: #52525e;
     }
     main {
       max-width: 1020px;
@@ -338,51 +361,54 @@
     <div class="hdr-inner">
       <h1>
         <span>WinARP</span>
-        <span class="badge">WARP MASQUE &rarr; Windscribe WireGuard</span>
+        <span class="badge" data-i18n="hdrSub">WARP MASQUE &rarr; Windscribe WireGuard</span>
       </h1>
-      <span class="badge warn">Xray-core v26+ (v2rayNG / Happ / v2rayN)</span>
+      <div class="hdr-actions">
+        <span class="badge warn" data-i18n="hdrBadge">Xray-core v26+ (v2rayNG / Happ / v2rayN)</span>
+        <button id="btnLang" class="lang-btn" type="button">فارسی</button>
+      </div>
     </div>
   </header>
 
   <main>
     <!-- Card 1: WARP Key -->
     <section class="card">
-      <h2>۱. کلید WARP MASQUE <small>لایه بیرونی برای عبور از فیلترینگ</small></h2>
+      <h2 data-i18n-html="card1Title">1. WARP MASQUE Key <small>Outer circumvention layer</small></h2>
       <div class="grid2">
         <div class="field">
-          <label for="apiPreset">انتخاب سرور ثبت‌نام (Registration API)</label>
+          <label for="apiPreset" data-i18n="apiPresetLabel">Registration API Preset</label>
           <select id="apiPreset">
-            <option value="custom">آدرس Worker شخصی (پیشنهادی)</option>
-            <option value="https://masque.configwireguard.workers.dev/">سرویس شخص ثالث #1 (اشتراکی / محدودیت درخواست)</option>
-            <option value="https://masque.configwireguard2.workers.dev/">سرویس شخص ثالث #2 (اشتراکی / محدودیت درخواست)</option>
-            <option value="https://masque.configwireguard3.workers.dev/">سرویس شخص ثالث #3 (اشتراکی / محدودیت درخواست)</option>
-            <option value="https://masque.configwireguard4.workers.dev/">سرویس شخص ثالث #4 (اشتراکی / محدودیت درخواست)</option>
+            <option value="custom" data-i18n="apiPresetCustom">Personal Worker URL (Recommended)</option>
+            <option value="https://masque.configwireguard.workers.dev/" data-i18n="apiPresetThirdParty1">Third-party #1 (shared / rate-limited)</option>
+            <option value="https://masque.configwireguard2.workers.dev/" data-i18n="apiPresetThirdParty2">Third-party #2 (shared / rate-limited)</option>
+            <option value="https://masque.configwireguard3.workers.dev/" data-i18n="apiPresetThirdParty3">Third-party #3 (shared / rate-limited)</option>
+            <option value="https://masque.configwireguard4.workers.dev/" data-i18n="apiPresetThirdParty4">Third-party #4 (shared / rate-limited)</option>
           </select>
         </div>
         <div class="field">
-          <label for="apiUrl">Registration API URL</label>
-          <input id="apiUrl" type="url" placeholder="https://winarp-warp.yourname.workers.dev/" spellcheck="false">
-          <p class="hint">مرورگر به دلیل CORS مستقیم به Cloudflare وصل نمی‌شود. فایل <code>worker/worker.js</code> را روی حساب رایگان خودتان دیپلوی کنید یا از روش دستی زیر استفاده کنید.</p>
+          <label for="apiUrl" data-i18n="apiUrlLabel">Registration API URL</label>
+          <input id="apiUrl" type="url" data-i18n-placeholder="apiUrlPlaceholder" placeholder="https://winarp-warp.yourname.workers.dev/" spellcheck="false">
+          <p class="hint" data-i18n-html="apiUrlHint">Browsers cannot reach Cloudflare directly due to CORS. Deploy <code>worker/worker.js</code> to your free Cloudflare account, or use manual JSON import below.</p>
         </div>
         <div class="field full">
           <div class="row">
-            <button id="btnRegister" class="btn primary" type="button">ثبت حساب جدید WARP</button>
+            <button id="btnRegister" class="btn primary" type="button" data-i18n="btnRegister">Register New WARP Key</button>
             <label class="btn file-label">
-              <span>آپلود فایل JSON (usque)</span>
+              <span data-i18n="btnUploadWarp">Upload JSON (usque)</span>
               <input id="warpFile" type="file" accept=".json,application/json">
             </label>
-            <button id="btnToggleWarpPaste" class="btn" type="button">وارد کردن دستی JSON</button>
+            <button id="btnToggleWarpPaste" class="btn" type="button" data-i18n="btnToggleWarpPaste">Paste JSON Manually</button>
           </div>
         </div>
         <div id="warpPasteBox" class="field full hidden">
-          <label for="warpJsonInput">متن JSON کلید WARP (خروجی usque، Worker یا Masque-Generator)</label>
+          <label for="warpJsonInput" data-i18n="warpJsonLabel">WARP Key JSON (usque, Worker, or Masque-Generator output)</label>
           <textarea id="warpJsonInput" class="mono" placeholder='{"private_key": "...", "endpoint_pub_key": "...", "ipv4": "172.16.0.2", ...}'></textarea>
           <div class="row">
-            <button id="btnParseWarp" class="btn" type="button">اعمال JSON</button>
+            <button id="btnParseWarp" class="btn" type="button" data-i18n="btnApplyWarp">Apply JSON</button>
           </div>
         </div>
       </div>
-      <div id="warpStatus" class="status">هنوز کلید WARP بارگذاری نشده است.</div>
+      <div id="warpStatus" class="status" data-i18n="warpStatusIdle">No WARP key loaded yet.</div>
       <div id="warpMeta" class="kv-box">
         <span>Account ID: <code id="metaId">-</code></span>
         <span>IPv4: <code id="metaV4">-</code></span>
@@ -392,101 +418,101 @@
 
     <!-- Card 2: Windscribe -->
     <section class="card">
-      <h2>۲. کانفیگ‌های Windscribe Pro <small>لایه داخلی و IP خروجی نهایی</small></h2>
-      <p class="hint" style="margin-bottom: 12px;">
-        فایل‌های <code>.conf</code> را از
+      <h2 data-i18n-html="card2Title">2. Windscribe Pro Configs <small>Inner layer &amp; final exit IP</small></h2>
+      <p class="hint" style="margin-bottom: 12px;" data-i18n-html="wsIntroHint">
+        Download <code>.conf</code> file(s) from the
         <a href="https://windscribe.com/getconfig/wireguard" target="_blank" rel="noopener noreferrer">Windscribe WireGuard Config Generator</a>
-        (نیازمند اشتراک Pro یا Build-a-Plan، پورت پیشنهادی 443) دریافت و اینجا اضافه کنید. هیچ رمز عبوری از شما گرفته نمی‌شود.
+        (Pro or Build-a-Plan required; port 443 recommended) and add them here. No password is requested.
       </p>
       <div class="row" style="margin-bottom: 12px;">
         <label class="btn primary file-label">
-          <span>انتخاب فایل(های) .conf</span>
+          <span data-i18n="btnAddFiles">Select .conf File(s)</span>
           <input id="wsFiles" type="file" accept=".conf,.txt" multiple>
         </label>
-        <button id="btnToggleWsPaste" class="btn" type="button">افزودن متنی .conf</button>
+        <button id="btnToggleWsPaste" class="btn" type="button" data-i18n="btnToggleWsPaste">Paste .conf Text</button>
       </div>
       <div id="wsPasteBox" class="grid2 hidden" style="margin-bottom: 12px;">
         <div class="field">
-          <label for="wsPasteName">نام لوکیشن (اختیاری)</label>
-          <input id="wsPasteName" type="text" placeholder="مثلاً Germany - Frankfurt">
+          <label for="wsPasteName" data-i18n="wsPasteNameLabel">Location Name (optional)</label>
+          <input id="wsPasteName" type="text" data-i18n-placeholder="wsPasteNamePlaceholder" placeholder="e.g. Germany - Frankfurt">
         </div>
         <div class="field full">
-          <label for="wsPasteText">متن فایل .conf</label>
+          <label for="wsPasteText" data-i18n="wsPasteTextLabel">.conf File Content</label>
           <textarea id="wsPasteText" class="mono" placeholder="[Interface]&#10;PrivateKey = ...&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = ...:443"></textarea>
         </div>
         <div class="field full">
           <div class="row">
-            <button id="btnAddWsPaste" class="btn" type="button">افزودن به لیست</button>
+            <button id="btnAddWsPaste" class="btn" type="button" data-i18n="btnAddWsPaste">Add to List</button>
           </div>
         </div>
       </div>
-      <div id="wsStatus" class="status">هنوز هیچ کانفیگ Windscribe اضافه نشده است.</div>
+      <div id="wsStatus" class="status" data-i18n="wsStatusIdle">No Windscribe config added yet.</div>
       <div id="wsList" class="ws-list"></div>
     </section>
 
     <!-- Card 3: Options -->
     <section class="card">
-      <h2>۳. تنظیمات زنجیره و Xray <small>MASQUE + WireGuard</small></h2>
+      <h2 data-i18n-html="card3Title">3. Chain &amp; Xray Options <small>MASQUE + WireGuard</small></h2>
       <div class="grid2">
         <div class="field">
-          <label for="masqueEndpointPreset">Endpoint کلودفلر (MASQUE)</label>
+          <label for="masqueEndpointPreset" data-i18n="masqueEndpointPresetLabel">Cloudflare MASQUE Endpoint</label>
           <select id="masqueEndpointPreset">
             <option value="162.159.198.2">Official Primary | 162.159.198.2</option>
             <option value="162.159.199.2">Official Backup | 162.159.199.2</option>
             <option value="consumer-masque.cloudflareclient.com">Domain | consumer-masque.cloudflareclient.com</option>
-            <option value="custom">IP یا دامنه دلخواه...</option>
+            <option value="custom" data-i18n="masqueEpCustom">Custom IP or domain...</option>
           </select>
         </div>
         <div class="field">
-          <label for="masqueEndpoint">آدرس Endpoint (قابل ویرایش)</label>
+          <label for="masqueEndpoint" data-i18n="masqueEndpointLabel">Endpoint Address (editable)</label>
           <input id="masqueEndpoint" class="ltr" type="text" value="162.159.198.2" spellcheck="false">
         </div>
         <div class="field">
-          <label for="masquePort">پورت MASQUE</label>
+          <label for="masquePort" data-i18n="masquePortLabel">MASQUE Port</label>
           <input id="masquePort" type="number" min="1" max="65535" value="443">
         </div>
         <div class="field">
-          <label for="mode">پروتکل انتقال MASQUE (ALPN)</label>
+          <label for="mode" data-i18n="modeLabel">MASQUE Transport (ALPN)</label>
           <select id="mode">
-            <option value="h2" selected>HTTP/2 over TLS/TCP (h2) - پیش‌فرض، پایدارتر</option>
-            <option value="h3">HTTP/3 over QUIC (h3)</option>
+            <option value="h2" selected data-i18n="modeH2">HTTP/2 over TLS/TCP (h2) — default, more reliable</option>
+            <option value="h3" data-i18n="modeH3">HTTP/3 over QUIC (h3)</option>
           </select>
-          <p class="hint">اگر h2 کند بود و UDP باز است، h3 را امتحان کنید.</p>
+          <p class="hint" data-i18n="modeHint">If h2 is slow and UDP works on your network, try h3.</p>
         </div>
         <div class="field">
-          <label for="sni">SNI برای TLS</label>
+          <label for="sni" data-i18n="sniLabel">TLS SNI</label>
           <input id="sni" class="ltr" type="text" value="consumer-masque.cloudflareclient.com" spellcheck="false">
         </div>
         <div class="field">
-          <label for="innerMtu">MTU لایه داخلی (WireGuard)</label>
+          <label for="innerMtu" data-i18n="innerMtuLabel">Inner WireGuard MTU</label>
           <input id="innerMtu" type="number" min="576" max="1420" value="1200">
-          <p class="hint">برای جلوگیری از تکه‌تکه شدن بسته‌ها داخل MASQUE (MTU=1280) مقدار 1120 تا 1200 مناسب است.</p>
+          <p class="hint" data-i18n="innerMtuHint">1120–1200 is recommended to avoid fragmentation inside MASQUE (MTU 1280).</p>
         </div>
         <div class="field">
-          <label for="dns">DNS (جداشده با ویرگول)</label>
+          <label for="dns" data-i18n="dnsLabel">DNS (comma-separated)</label>
           <input id="dns" class="ltr" type="text" value="1.1.1.1" spellcheck="false">
         </div>
         <div class="field">
-          <label>تنظیمات مسیریابی و ضد فیلتر</label>
+          <label data-i18n="antiFilterGroupLabel">Routing &amp; Anti-Censorship</label>
           <label class="check-row">
             <input id="finalmask" type="checkbox">
-            <span>فعال‌سازی Fragment (در h2) / Noise (در h3)</span>
+            <span data-i18n="optFinalmask">Enable Fragment (h2) / Noise (h3)</span>
           </label>
           <label class="check-row">
             <input id="iranDirect" type="checkbox" checked>
-            <span>عبور مستقیم سایت‌ها و IPهای ایران (Direct)</span>
+            <span data-i18n="optIranDirect">Route Iran domains &amp; IPs direct (Direct)</span>
           </label>
           <label class="check-row">
             <input id="blockQuic" type="checkbox" checked>
-            <span>مسدودسازی QUIC خروجی (UDP 443) برای پایداری بیشتر</span>
+            <span data-i18n="optBlockQuic">Block outbound QUIC (UDP 443) for stability</span>
           </label>
           <label class="check-row">
             <input id="includeV6" type="checkbox" checked>
-            <span>استفاده از آدرس IPv6 تونل WARP (در صورت وجود)</span>
+            <span data-i18n="optIncludeV6">Include WARP IPv6 tunnel address (if present)</span>
           </label>
           <label class="check-row">
             <input id="useWsDns" type="checkbox">
-            <span>اولویت با DNS داخل فایل Windscribe (مثل ROBERT)</span>
+            <span data-i18n="optUseWsDns">Prefer DNS from Windscribe .conf (e.g. ROBERT)</span>
           </label>
         </div>
       </div>
@@ -494,25 +520,25 @@
 
     <!-- Card 4: Output -->
     <section class="card">
-      <h2>۴. خروجی کانفیگ Xray <small>نیازمند Xray-core v26.x یا جدیدتر</small></h2>
-      <div class="alert">
-        <strong>هشدار امنیتی:</strong> خروجی تولیدشده شامل کلیدهای خصوصی (<code>PrivateKey</code> / <code>secretKey</code>) حساب WARP و Windscribe شماست. آن را با دیگران به اشتراک نگذارید. تمام پردازش‌ها به‌صورت محلی در مرورگر انجام می‌شود.
+      <h2 data-i18n-html="card4Title">4. Xray Config Output <small>Requires Xray-core v26.x or newer</small></h2>
+      <div class="alert" data-i18n-html="securityAlert">
+        <strong>Security notice:</strong> The generated output contains your WARP and Windscribe private keys (<code>PrivateKey</code> / <code>secretKey</code>). Do not share it. All processing happens locally in your browser.
       </div>
       <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
         <div class="tabs" role="tablist">
-          <button id="tabMobile" class="active" type="button">v2rayNG / Happ (لیست موبایل)</button>
-          <button id="tabDesktop" type="button">v2rayN (تکی دسکتاپ)</button>
+          <button id="tabMobile" class="active" type="button" data-i18n="tabMobile">v2rayNG / Happ (Mobile List)</button>
+          <button id="tabDesktop" type="button" data-i18n="tabDesktop">v2rayN (Single Desktop)</button>
         </div>
         <div id="desktopSelectWrap" class="field hidden" style="min-width: 220px;">
           <select id="desktopLocSelect"></select>
         </div>
       </div>
       <div class="row" style="margin-bottom: 10px;">
-        <button id="btnCopy" class="btn primary" type="button" disabled>کپی JSON</button>
-        <button id="btnDownload" class="btn" type="button" disabled>دانلود فایل .json</button>
+        <button id="btnCopy" class="btn primary" type="button" disabled data-i18n="btnCopy">Copy JSON</button>
+        <button id="btnDownload" class="btn" type="button" disabled data-i18n="btnDownload">Download .json</button>
       </div>
-      <div id="outStatus" class="status">برای ساخت خروجی، کلید WARP و حداقل یک فایل .conf اضافه کنید.</div>
-      <textarea id="outputText" class="mono" readonly placeholder="کانفیگ Xray اینجا نمایش داده می‌شود..."></textarea>
+      <div id="outStatus" class="status" data-i18n="outStatusIdle">Add a WARP key and at least one .conf file to generate output.</div>
+      <textarea id="outputText" class="mono" readonly data-i18n-placeholder="outPlaceholder" placeholder="Generated Xray config will appear here..."></textarea>
     </section>
   </main>
 

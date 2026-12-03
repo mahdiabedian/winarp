@@ -46,29 +46,29 @@ export function formatHostPort(host, port) {
 
 export function splitHostPort(endpoint) {
   const raw = String(endpoint || "").trim();
-  if (!raw) throw new Error("Endpoint خالی است.");
+  if (!raw) throw new Error("Endpoint is empty.");
 
   let host = "";
   let portStr = "";
 
   if (raw.startsWith("[")) {
     const end = raw.indexOf("]");
-    if (end === -1) throw new Error(`فرمت IPv6 Endpoint نامعتبر است: ${raw}`);
+    if (end === -1) throw new Error(`Invalid IPv6 Endpoint format: ${raw}`);
     host = raw.slice(1, end).trim();
     const rest = raw.slice(end + 1).trim();
-    if (!rest.startsWith(":")) throw new Error(`پورت در Endpoint مشخص نشده است: ${raw}`);
+    if (!rest.startsWith(":")) throw new Error(`Missing port in Endpoint: ${raw}`);
     portStr = rest.slice(1).trim();
   } else {
     const idx = raw.lastIndexOf(":");
-    if (idx === -1) throw new Error(`پورت در Endpoint مشخص نشده است: ${raw}`);
+    if (idx === -1) throw new Error(`Missing port in Endpoint: ${raw}`);
     host = raw.slice(0, idx).trim();
     portStr = raw.slice(idx + 1).trim();
   }
 
-  if (!host) throw new Error(`آدرس سرور در Endpoint نامعتبر است: ${raw}`);
-  if (!/^\d+$/.test(portStr)) throw new Error(`پورت نامعتبر است: ${portStr}`);
+  if (!host) throw new Error(`Invalid Endpoint host: ${raw}`);
+  if (!/^\d+$/.test(portStr)) throw new Error(`Invalid port: ${portStr}`);
   const port = Number(portStr);
-  if (port < 1 || port > 65535) throw new Error(`پورت باید بین 1 تا 65535 باشد: ${port}`);
+  if (port < 1 || port > 65535) throw new Error(`Port must be between 1 and 65535: ${port}`);
 
   return { host, port };
 }
@@ -77,16 +77,16 @@ export function parseWarpKey(input) {
   let rawObj = input;
   if (typeof input === "string") {
     const trimmed = input.trim();
-    if (!trimmed) throw new Error("متن کلید WARP خالی است.");
+    if (!trimmed) throw new Error("WARP key JSON is empty.");
     try {
       rawObj = JSON.parse(trimmed);
     } catch (err) {
-      throw new Error(`JSON کلید WARP معتبر نیست: ${err.message}`);
+      throw new Error(`Invalid WARP key JSON: ${err.message}`);
     }
   }
 
   if (!rawObj || typeof rawObj !== "object") {
-    throw new Error("ساختار کلید WARP باید یک آبجکت JSON باشد.");
+    throw new Error("WARP key must be a JSON object.");
   }
 
   const cfg = rawObj.content && typeof rawObj.content === "object" && rawObj.content.private_key
@@ -94,12 +94,12 @@ export function parseWarpKey(input) {
     : rawObj;
 
   if (cfg.success === false) {
-    throw new Error(cfg.message || "پاسخ API خطا برگرداند.");
+    throw new Error(cfg.message || "API returned an error.");
   }
 
   const missing = ["private_key", "endpoint_pub_key", "ipv4"].filter((k) => !cfg[k] || !String(cfg[k]).trim());
   if (missing.length > 0) {
-    throw new Error(`فیلدهای ضروری در کلید WARP وجود ندارد: ${missing.join(", ")}`);
+    throw new Error(`Missing required fields in WARP key: ${missing.join(", ")}`);
   }
 
   return {
@@ -115,7 +115,7 @@ export function parseWarpKey(input) {
 
 export function parseWindscribeConf(text, filename = "") {
   const raw = String(text || "");
-  if (!raw.trim()) throw new Error("محتوای فایل کانفیگ Windscribe خالی است.");
+  if (!raw.trim()) throw new Error("Windscribe config is empty.");
 
   let section = "";
   const iface = {};
@@ -144,9 +144,9 @@ export function parseWindscribeConf(text, filename = "") {
     }
   }
 
-  if (!iface.privatekey) throw new Error("فیلد PrivateKey در بخش [Interface] یافت نشد.");
-  if (!peer.publickey) throw new Error("فیلد PublicKey در بخش [Peer] یافت نشد.");
-  if (!peer.endpoint) throw new Error("فیلد Endpoint در بخش [Peer] یافت نشد.");
+  if (!iface.privatekey) throw new Error("Missing PrivateKey in [Interface].");
+  if (!peer.publickey) throw new Error("Missing PublicKey in [Peer].");
+  if (!peer.endpoint) throw new Error("Missing Endpoint in [Peer].");
 
   const { host, port } = splitHostPort(peer.endpoint);
   const splitCsv = (v) =>
@@ -342,8 +342,8 @@ function defaultInbounds() {
 }
 
 export function buildXrayConfig({ warp, ws, opts = {} }) {
-  if (!warp) throw new Error("کلید WARP تنظیم نشده است.");
-  if (!ws) throw new Error("کانفیگ Windscribe تنظیم نشده است.");
+  if (!warp) throw new Error("WARP key is not set.");
+  if (!ws) throw new Error("Windscribe config is not set.");
 
   const innerHost = (ws.resolvedIp || ws.host || "").trim();
   const peer = {
@@ -392,7 +392,7 @@ export function buildXrayConfig({ warp, ws, opts = {} }) {
 
 export function buildMobileList(warp, wsList, opts = {}) {
   if (!Array.isArray(wsList) || wsList.length === 0) {
-    throw new Error("حداقل یک کانفیگ Windscribe لازم است.");
+    throw new Error("At least one Windscribe config is required.");
   }
   return wsList.map((ws) => buildXrayConfig({ warp, ws, opts }));
 }
@@ -402,7 +402,7 @@ export function buildDesktop(warp, ws, opts = {}) {
 }
 
 export function buildMasqueOnlyConfig(warp, opts = {}) {
-  if (!warp) throw new Error("کلید WARP تنظیم نشده است.");
+  if (!warp) throw new Error("WARP key is not set.");
   const masqueOutbound = buildMasqueOutbound(warp, opts, "proxy");
   const { dns, routing } = buildDnsAndRouting(opts, []);
   return {
