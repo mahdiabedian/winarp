@@ -1,6 +1,8 @@
 import {
   buildDesktop,
+  buildHiddifyConfig,
   buildMobileList,
+  buildThroneConfig,
   generateMasqueEndpoints,
   isIpAddress,
   parseWarpKey,
@@ -78,6 +80,7 @@ function applyLang(lang) {
 
   syncApiPresetUi();
   renderEndpointPreview();
+  $("clientNote").textContent = tr(TAB_META[state.tab].note);
   renderWsList();
 }
 
@@ -204,6 +207,7 @@ function updateOutput() {
 
   try {
     let data;
+    let profileCount = 1;
     if (state.tab === "desktop") {
       const idx = Math.min(state.desktopIndex, state.wsList.length - 1);
       const ep = state.endpointList[0] || { server: opts.masqueEndpoint, port: opts.masquePort };
@@ -212,8 +216,15 @@ function updateOutput() {
         masqueEndpoint: ep.server,
         masquePort: ep.port
       });
+    } else if (state.tab === "throne") {
+      data = buildThroneConfig(state.warp, state.wsList, opts);
+      profileCount = data.endpoints.length / 2;
+    } else if (state.tab === "hiddify") {
+      data = buildHiddifyConfig(state.warp, state.wsList, opts);
+      profileCount = data.endpoints.length;
     } else {
       data = buildMobileList(state.warp, state.wsList, opts);
+      profileCount = data.length;
     }
     outEl.value = JSON.stringify(data, null, 2);
     copyBtn.disabled = false;
@@ -229,11 +240,11 @@ function updateOutput() {
       );
     } else {
       const msg =
-        state.tab === "mobile"
-          ? tr("outReadyMobile", { count: data.length })
-          : tr("outReadyDesktop", {
+        state.tab === "desktop"
+          ? tr("outReadyDesktop", {
               name: state.wsList[Math.min(state.desktopIndex, state.wsList.length - 1)].name
-            });
+            })
+          : tr("outReadyMobile", { count: profileCount });
       setStatus("outStatus", msg, "ok");
     }
   } catch (err) {
@@ -689,20 +700,25 @@ $("sni").addEventListener("input", () => {
   $(id).addEventListener("change", updateOutput);
 });
 
-$("tabMobile").addEventListener("click", () => {
-  state.tab = "mobile";
-  $("tabMobile").classList.add("active");
-  $("tabDesktop").classList.remove("active");
-  renderDesktopSelector();
-  updateOutput();
-});
+const TAB_META = {
+  mobile: { btn: "tabMobile", note: "noteMobile", file: "winarp-xray-mobile.json" },
+  desktop: { btn: "tabDesktop", note: "noteDesktop", file: "winarp-xray-desktop.json" },
+  throne: { btn: "tabThrone", note: "noteThrone", file: "winarp-throne.json" },
+  hiddify: { btn: "tabHiddify", note: "noteHiddify", file: "winarp-hiddify.json" }
+};
 
-$("tabDesktop").addEventListener("click", () => {
-  state.tab = "desktop";
-  $("tabDesktop").classList.add("active");
-  $("tabMobile").classList.remove("active");
+function setTab(tab) {
+  state.tab = TAB_META[tab] ? tab : "mobile";
+  Object.entries(TAB_META).forEach(([key, meta]) => {
+    $(meta.btn).classList.toggle("active", key === state.tab);
+  });
+  $("clientNote").textContent = tr(TAB_META[state.tab].note);
   renderDesktopSelector();
   updateOutput();
+}
+
+Object.entries(TAB_META).forEach(([key, meta]) => {
+  $(meta.btn).addEventListener("click", () => setTab(key));
 });
 
 $("desktopLocSelect").addEventListener("change", () => {
@@ -726,7 +742,7 @@ $("btnCopy").addEventListener("click", async () => {
 $("btnDownload").addEventListener("click", () => {
   const text = $("outputText").value;
   if (!text) return;
-  const filename = state.tab === "mobile" ? "winarp-mobile.json" : "winarp-desktop.json";
+  const filename = TAB_META[state.tab]?.file || "winarp-config.json";
   const blob = new Blob([text], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

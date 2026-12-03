@@ -4,8 +4,10 @@ import path from "node:path";
 import dns from "node:dns/promises";
 import {
   buildDesktop,
+  buildHiddifyConfig,
   buildMasqueOnlyConfig,
   buildMobileList,
+  buildThroneConfig,
   generateMasqueEndpoints,
   isIpAddress,
   parseWarpKey,
@@ -31,7 +33,8 @@ Options:
   --no-iran-direct               Disable Iran direct rules/DNS
   --no-block-quic                Disable UDP/443 block rule
   --no-v6                        Disable IPv6 WARP tunnel address
-  --desktop                      Output single desktop config (first .conf) instead of mobile array
+  --format <name>                xray-mobile (default)|xray-desktop|throne|hiddify
+  --desktop                      Alias for --format xray-desktop
   --masque-only                  Output MASQUE-only smoke test config (no Windscribe)
   --no-resolve                   Do not resolve Windscribe endpoint hostname via system DNS
   --out <file>                   Write output to file instead of stdout`);
@@ -41,7 +44,7 @@ const args = process.argv.slice(2);
 let warpPath = "";
 const confPaths = [];
 let outPath = "";
-let desktop = false;
+let format = "xray-mobile";
 let masqueOnly = false;
 let resolveDns = true;
 let endpointPreset = "";
@@ -104,8 +107,11 @@ for (let i = 0; i < args.length; i++) {
     case "--no-v6":
       opts.includeV6 = false;
       break;
+    case "--format":
+      format = next();
+      break;
     case "--desktop":
-      desktop = true;
+      format = "xray-desktop";
       break;
     case "--masque-only":
       masqueOnly = true;
@@ -163,8 +169,18 @@ if (masqueOnly) {
     wsList.push(ws);
   }
   const variants = Math.max(1, Number(opts.variantsPerLocation) || 1);
-  applyPreset(desktop ? 1 : wsList.length * variants);
-  result = desktop ? buildDesktop(warp, wsList[0], opts) : buildMobileList(warp, wsList, opts);
+  applyPreset(format === "xray-desktop" ? 1 : wsList.length * variants);
+  if (format === "xray-desktop") {
+    result = buildDesktop(warp, wsList[0], opts);
+  } else if (format === "throne") {
+    result = buildThroneConfig(warp, wsList, opts);
+  } else if (format === "hiddify") {
+    result = buildHiddifyConfig(warp, wsList, opts);
+  } else if (format === "xray-mobile") {
+    result = buildMobileList(warp, wsList, opts);
+  } else {
+    throw new Error(`Unknown format: ${format}`);
+  }
 }
 
 const json = JSON.stringify(result, null, 2) + "\n";

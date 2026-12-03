@@ -5,8 +5,10 @@ import {
   DEFAULT_WARP_ENDPOINT_PUBKEY,
   MASQUE_PORTS,
   buildDesktop,
+  buildHiddifyConfig,
   buildMasqueOnlyConfig,
   buildMobileList,
+  buildThroneConfig,
   buildXrayConfig,
   generateMasqueEndpoints,
   parseCustomEndpoints,
@@ -305,4 +307,93 @@ test("buildMobileList expands variantsPerLocation with distinct endpoints, ports
   assert.notEqual(list[1].outbounds[1].streamSettings.tlsSettings.serverName, "tgju.org");
   assert.equal(list[2].outbounds[1].settings.address, "162.159.198.33");
   assert.equal(list[2].outbounds[1].settings.port, 8095);
+});
+
+test("buildThroneConfig chains WireGuard endpoints through MASQUE endpoints for single and multi variants", () => {
+  const warp = parseWarpKey(SAMPLE_WARP);
+  const ws = parseWindscribeConf(
+    "[Interface]\nPrivateKey=priv==\nAddress=10.5.5.5/32\n[Peer]\nPublicKey=pub==\nPresharedKey=psk==\nEndpoint=198.51.100.10:443",
+    "DE.conf"
+  );
+
+  const single = buildThroneConfig(warp, [ws], {
+    mode: "h2",
+    masqueEndpoint: "162.159.198.42",
+    masquePort: 8443,
+    sni: "tgju.org",
+    innerMtu: 1180,
+    blockQuic: true
+  });
+  assert.equal(single.outbounds.length, 1);
+  assert.equal(single.endpoints.length, 2);
+  assert.equal(single.endpoints[0].type, "masque");
+  assert.equal(single.endpoints[0].tag, "warp-0");
+  assert.equal(single.endpoints[0].http_version, 2);
+  assert.equal(single.endpoints[0].server, "162.159.198.42");
+  assert.equal(single.endpoints[0].server_port, 8443);
+  assert.equal(single.endpoints[1].type, "wireguard");
+  assert.equal(single.endpoints[1].tag, "proxy");
+  assert.equal(single.endpoints[1].detour, "warp-0");
+  assert.equal(single.endpoints[1].mtu, 1180);
+  assert.equal(single.endpoints[1].peers[0].pre_shared_key, "psk==");
+  assert.ok(single.route.rules.some((r) => r.action === "reject" && r.protocol === "quic"));
+
+  const multi = buildThroneConfig(warp, [ws], {
+    mode: "h3",
+    variantsPerLocation: 2,
+    endpointList: [
+      { server: "162.159.198.11", port: 443 },
+      { server: "162.159.198.22", port: 8095 }
+    ],
+    rotateSni: true,
+    sni: "tgju.org",
+    blockQuic: false
+  });
+  assert.equal(multi.endpoints.length, 4);
+  assert.equal(multi.endpoints[0].http_version, 3);
+  assert.equal(multi.outbounds[1].tag, "proxy");
+  assert.equal(multi.outbounds[1].type, "selector");
+  assert.equal(multi.outbounds[2].tag, "auto");
+  assert.equal(multi.outbounds[2].type, "urltest");
+  assert.equal(multi.outbounds[2].outbounds.length, 2);
+  assert.notEqual(multi.endpoints[0].tls.server_name, multi.endpoints[1].tls.server_name);
+  assert.ok(!multi.route.rules.some((r) => r.protocol === "quic"));
+});
+
+test("buildHiddifyConfig hides MASQUE outbounds with §hide§ and detours WireGuard endpoints through them", () => {
+  const warp = parseWarpKey(SAMPLE_WARP);
+  const ws = parseWindscribeConf(
+    "[Interface]\nPrivateKey=priv==\nAddress=10.5.5.5/32\n[Peer]\nPublicKey=pub==\nEndpoint=198.51.100.10:443",
+    "NL.conf"
+  );
+
+  const cfg = buildHiddifyConfig(warp, [ws], {
+    mode: "h2",
+    finalmask: true,
+    variantsPerLocation: 2,
+    endpointList: [
+      { server: "162.159.198.42", port: 8443 },
+      { server: "2606:4700:103::2", port: 443 }
+    ],
+    sni: "tgju.org"
+  });
+
+  assert.equal(cfg.outbounds.length, 3);
+  assert.equal(cfg.outbounds[0].type, "direct");
+  assert.equal(cfg.outbounds[1].type, "masque");
+  assert.equal(cfg.outbounds[1].tag, "warp-0 §hide§");
+  assert.equal(cfg.outbounds[1].vhttp, "h2");
+  assert.equal(cfg.outbounds[1].use_ipv6, false);
+  assert.equal(cfg.outbounds[1].device.endpoint_h2_v4, "162.159.198.42:8443");
+  assert.equal(cfg.outbounds[1].device.id, "abc-123");
+  assert.deepEqual(cfg.outbounds[1].tls, { fragment: true });
+
+  assert.equal(cfg.outbounds[2].tag, "warp-1 §hide§");
+  assert.equal(cfg.outbounds[2].use_ipv6, true);
+  assert.equal(cfg.outbounds[2].device.endpoint_h2_v6, "[2606:4700:103::2]:443");
+
+  assert.equal(cfg.endpoints.length, 2);
+  assert.equal(cfg.endpoints[0].type, "wireguard");
+  assert.equal(cfg.endpoints[0].detour, "warp-0 §hide§");
+  assert.equal(cfg.endpoints[1].detour, "warp-1 §hide§");
 });

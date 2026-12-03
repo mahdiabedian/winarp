@@ -547,37 +547,245 @@ export function generateMasqueEndpoints({
   }));
 }
 
-export function buildMobileList(warp, wsList, opts = {}) {
+function expandChainedProfiles(wsList, opts = {}) {
   if (!Array.isArray(wsList) || wsList.length === 0) {
     throw new Error("At least one Windscribe config is required.");
   }
 
   const variants = Math.max(1, Math.min(10, Number(opts.variantsPerLocation) || 1));
-  const endpoints = Array.isArray(opts.endpointList) && opts.endpointList.length > 0 ? opts.endpointList : null;
+  const endpoints =
+    Array.isArray(opts.endpointList) && opts.endpointList.length > 0 ? opts.endpointList : null;
+  const fallbackEp = {
+    server: String(opts.masqueEndpoint || "162.159.198.2").trim(),
+    port: Number(opts.masquePort || 443)
+  };
   const primarySni = String(opts.sni || DEFAULT_SNI).trim() || DEFAULT_SNI;
-  const sniRest = MASQUE_SNI_PRESETS.filter((s) => s !== primarySni && !/cloudflareclient\.com$/.test(s));
+  const sniRest = MASQUE_SNI_PRESETS.filter(
+    (s) => s !== primarySni && !/cloudflareclient\.com$/.test(s)
+  );
 
-  const out = [];
-  let idx = 0;
+  const profiles = [];
+  let index = 0;
   for (const ws of wsList) {
     for (let v = 0; v < variants; v++) {
-      const ep = endpoints ? endpoints[idx % endpoints.length] : null;
-      const itemOpts = { ...opts };
-      if (ep) {
-        itemOpts.masqueEndpoint = ep.server;
-        itemOpts.masquePort = ep.port;
-      }
-      if (opts.rotateSni && idx > 0 && sniRest.length > 0) {
-        itemOpts.sni = sniRest[(idx - 1) % sniRest.length];
-      }
-      if (ep && (variants > 1 || opts.labelEndpoints)) {
-        itemOpts.remarks = `WS ${ws.name} · ${ep.server}:${ep.port}`;
-      }
-      out.push(buildXrayConfig({ warp, ws, opts: itemOpts }));
-      idx++;
+      const ep = endpoints ? endpoints[index % endpoints.length] : fallbackEp;
+      const sni =
+        opts.rotateSni && index > 0 && sniRest.length > 0
+          ? sniRest[(index - 1) % sniRest.length]
+          : primarySni;
+      profiles.push({ ws, ep, sni, index, variants, hasExplicitEndpoints: !!endpoints });
+      index++;
     }
   }
-  return out;
+  return profiles;
+}
+
+function makeUniqueTag(base, seen) {
+  let tag = base;
+  let n = 2;
+  while (seen.has(tag)) {
+    tag = `${base} #${n++}`;
+  }
+  seen.add(tag);
+  return tag;
+}
+
+function buildSingboxWgEndpoint({ tag, ws, detour, innerMtu }) {
+  const rawAddrs = ws.address && ws.address.length > 0 ? ws.address : ["10.0.0.2/32"];
+  const address = rawAddrs.map((a) => (a.includes(":") ? ensureCidr(a, 128) : ensureCidr(a, 32)));
+  const innerHost = (ws.resolvedIp || ws.host || "").trim().replace(/^\[|\]$/g, "");
+
+  const peer = {
+    address: innerHost,
+    port: Number(ws.port),
+    public_key: ws.publicKey,
+    allowed_ips: ws.allowedIPs && ws.allowedIPs.length > 0 ? ws.allowedIPs : ["0.0.0.0/0", "::/0"],
+    persistent_keepalive_interval: 25
+  };
+  if (ws.presharedKey) peer.pre_shared_key = ws.presharedKey;
+
+  return {
+    type: "wireguard",
+    tag,
+    system: false,
+    mtu: Number(innerMtu || 1200),
+    address,
+    private_key: ws.privateKey,
+    peers: [peer],
+    detour
+  };
+}
+
+export function buildMobileList(warp, wsList, opts = {}) {
+  const profiles = expandChainedProfiles(wsList, opts);
+  return profiles.map(({ ws, ep, sni, variants, hasExplicitEndpoints }) => {
+    const itemOpts = {
+      ...opts,
+      masqueEndpoint: ep.server,
+      masquePort: ep.port,
+      sni
+    };
+    if (hasExplicitEndpoints && (variants > 1 || opts.labelEndpoints)) {
+      itemOpts.remarks = `WS ${ws.name} · ${formatHostPort(ep.server, ep.port)}`;
+    }
+    return buildXrayConfig({ warp, ws, opts: itemOpts });
+  });
+}
+
+export function buildThroneConfig(warp, wsList, opts = {}) {
+  if (!warp) throw new Error("WARP key is not set.");
+  const profiles = expandChainedProfiles(wsList, opts);
+  const mode = opts.mode === "h3" ? "h3" : "h2";
+  const includeV6 = opts.includeV6 !== false;
+
+  const warpAddress = [ensureCidr(warp.v4, 32)];
+  if (includeV6 && warp.v6) {
+    warpAddress.push(ensureCidr(warp.v6, 128));
+  }
+
+  const multi = profiles.length > 1;
+  const seenTags = new Set(["direct", "proxy", "auto"]);
+  const masqueEndpoints = [];
+  const wgEndpoints = [];
+  const wgTags = [];
+
+  for (const { ws, ep, sni, index } of profiles) {
+    const warpTag = `warp-${index}`;
+    seenTags.add(warpTag);
+
+    masqueEndpoints.push({
+      type: "masque",
+      tag: warpTag,
+      server: ep.server,
+      server_port: Number(ep.port),
+      private_key: warp.priv,
+      peer_public_key: warp.pub,
+      http_version: mode === "h3" ? 3 : 2,
+      mtu: 1280,
+      address: warpAddress.slice(),
+      tls: { enabled: true, server_name: sni }
+    });
+
+    const wgTag = multi
+      ? makeUniqueTag(`WS ${ws.name} · ${formatHostPort(ep.server, ep.port)}`, seenTags)
+      : "proxy";
+    wgTags.push(wgTag);
+    wgEndpoints.push(
+      buildSingboxWgEndpoint({
+        tag: wgTag,
+        ws,
+        detour: warpTag,
+        innerMtu: opts.innerMtu
+      })
+    );
+  }
+
+  const outbounds = [{ type: "direct", tag: "direct" }];
+  if (multi) {
+    outbounds.push(
+      { type: "selector", tag: "proxy", outbounds: ["auto", ...wgTags], default: "auto" },
+      {
+        type: "urltest",
+        tag: "auto",
+        outbounds: wgTags.slice(),
+        url: "https://www.gstatic.com/generate_204",
+        interval: "3m",
+        tolerance: 50
+      }
+    );
+  }
+
+  const dnsCandidates =
+    opts.useWsDns && wsList[0]?.dns?.length
+      ? wsList[0].dns
+      : String(opts.dns || "1.1.1.1")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+  const firstPlainDns = dnsCandidates.find((d) => isIpAddress(d)) || "1.1.1.1";
+
+  const rules = [{ action: "sniff" }, { action: "hijack-dns", protocol: "dns" }];
+  if (opts.blockQuic !== false) {
+    rules.push({ action: "reject", protocol: "quic" });
+  }
+  rules.push({ action: "route", ip_is_private: true, outbound: "direct" });
+
+  return {
+    log: { level: "info" },
+    dns: {
+      servers: [
+        { tag: "dns-remote", type: "udp", server: firstPlainDns, detour: "proxy" },
+        { tag: "dns-local", type: "local" }
+      ],
+      final: "dns-remote"
+    },
+    inbounds: [{ type: "mixed", tag: "mixed-in", listen: "127.0.0.1", listen_port: 2080 }],
+    outbounds,
+    endpoints: [...masqueEndpoints, ...wgEndpoints],
+    route: {
+      rules,
+      final: "proxy",
+      default_domain_resolver: "dns-local"
+    }
+  };
+}
+
+export function buildHiddifyConfig(warp, wsList, opts = {}) {
+  if (!warp) throw new Error("WARP key is not set.");
+  const profiles = expandChainedProfiles(wsList, opts);
+  const mode = opts.mode === "h3" ? "h3" : "h2";
+  const includeV6 = opts.includeV6 !== false;
+
+  const seenTags = new Set(["direct"]);
+  const masqueOutbounds = [];
+  const wgEndpoints = [];
+
+  for (const { ws, ep, sni, index } of profiles) {
+    const warpTag = `warp-${index} §hide§`;
+    const isV6 = ep.server.includes(":");
+    const hp = formatHostPort(ep.server, ep.port);
+
+    const device = {
+      private_key: warp.priv,
+      endpoint_public_key: warp.pub,
+      ipv4: warp.v4,
+      ipv6: includeV6 ? warp.v6 || "" : "",
+      endpoint_v4: isV6 ? "" : hp,
+      endpoint_v6: isV6 ? hp : "",
+      endpoint_h2_v4: isV6 ? "" : hp,
+      endpoint_h2_v6: isV6 ? hp : ""
+    };
+    if (warp.id) device.id = warp.id;
+
+    const masqueOut = {
+      type: "masque",
+      tag: warpTag,
+      vhttp: mode,
+      server_name: sni,
+      use_ipv6: isV6,
+      device
+    };
+    if (opts.finalmask && mode === "h2") {
+      masqueOut.tls = { fragment: true };
+    }
+    masqueOutbounds.push(masqueOut);
+
+    const wgTag = makeUniqueTag(`WS ${ws.name} · ${hp}`, seenTags);
+    wgEndpoints.push(
+      buildSingboxWgEndpoint({
+        tag: wgTag,
+        ws,
+        detour: warpTag,
+        innerMtu: opts.innerMtu
+      })
+    );
+  }
+
+  return {
+    log: { level: "info" },
+    outbounds: [{ type: "direct", tag: "direct" }, ...masqueOutbounds],
+    endpoints: wgEndpoints
+  };
 }
 
 export function buildDesktop(warp, ws, opts = {}) {

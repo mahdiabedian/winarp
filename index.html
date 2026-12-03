@@ -311,6 +311,7 @@
     }
     .tabs {
       display: inline-flex;
+      flex-wrap: wrap;
       gap: 4px;
       padding: 4px;
       border-radius: 10px;
@@ -365,7 +366,7 @@
         <span class="badge" data-i18n="hdrSub">WARP MASQUE &rarr; Windscribe WireGuard</span>
       </h1>
       <div class="hdr-actions">
-        <span class="badge warn" data-i18n="hdrBadge">Xray-core v26+ (v2rayNG / Happ / v2rayN)</span>
+        <span class="badge warn" data-i18n="hdrBadge">Xray v26+ / Throne / Hiddify</span>
         <button id="btnLang" class="lang-btn" type="button">فارسی</button>
       </div>
     </div>
@@ -577,25 +578,28 @@
 
     <!-- Card 4: Output -->
     <section class="card">
-      <h2 data-i18n-html="card4Title">4. Xray Config Output <small>Requires Xray-core v26.x or newer</small></h2>
+      <h2 data-i18n-html="card4Title">4. Config Output <small>Xray v26+ · Throne · Hiddify</small></h2>
       <div class="alert" data-i18n-html="securityAlert">
         <strong>Security notice:</strong> The generated output contains your WARP and Windscribe private keys (<code>PrivateKey</code> / <code>secretKey</code>). Do not share it. All processing happens locally in your browser.
       </div>
       <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
         <div class="tabs" role="tablist">
-          <button id="tabMobile" class="active" type="button" data-i18n="tabMobile">v2rayNG / Happ (Mobile List)</button>
-          <button id="tabDesktop" type="button" data-i18n="tabDesktop">v2rayN (Single Desktop)</button>
+          <button id="tabMobile" class="active" type="button" data-i18n="tabMobile">v2rayNG / Happ (Xray)</button>
+          <button id="tabDesktop" type="button" data-i18n="tabDesktop">v2rayN (Xray)</button>
+          <button id="tabThrone" type="button" data-i18n="tabThrone">Throne (sing-box)</button>
+          <button id="tabHiddify" type="button" data-i18n="tabHiddify">Hiddify (v5.5.5+)</button>
         </div>
         <div id="desktopSelectWrap" class="field hidden" style="min-width: 220px;">
           <select id="desktopLocSelect"></select>
         </div>
       </div>
+      <p id="clientNote" class="hint" style="margin-bottom: 10px;" data-i18n="noteMobile">JSON profile array for v2rayNG / Happ (requires Xray-core v26+).</p>
       <div class="row" style="margin-bottom: 10px;">
         <button id="btnCopy" class="btn primary" type="button" disabled data-i18n="btnCopy">Copy JSON</button>
         <button id="btnDownload" class="btn" type="button" disabled data-i18n="btnDownload">Download .json</button>
       </div>
       <div id="outStatus" class="status" data-i18n="outStatusIdle">Add a WARP key and at least one .conf file to generate output.</div>
-      <textarea id="outputText" class="mono" readonly data-i18n-placeholder="outPlaceholder" placeholder="Generated Xray config will appear here..."></textarea>
+      <textarea id="outputText" class="mono" readonly data-i18n-placeholder="outPlaceholder" placeholder="Generated config will appear here..."></textarea>
     </section>
   </main>
 

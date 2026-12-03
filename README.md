@@ -1,6 +1,6 @@
 # WinARP
 
-Static **Xray-core** config generator that chains **Cloudflare WARP MASQUE** (outer circumvention layer) to **Windscribe WireGuard** (inner layer and final exit IP).
+Static **Xray-core / sing-box** config generator that chains **Cloudflare WARP MASQUE** (outer circumvention layer) to **Windscribe WireGuard** (inner layer and final exit IP), with exports for **v2rayNG / Happ / v2rayN**, **Throne**, and **Hiddify**.
 
 Live Web App (English / فارسی): **https://mahdiabedian.github.io/winarp/**
 
@@ -15,7 +15,10 @@ Live Web App (English / فارسی): **https://mahdiabedian.github.io/winarp/**
 ## Prerequisites
 
 - A **Windscribe Pro** (or Build-a-Plan) account to download WireGuard `.conf` file(s) from the [Windscribe WireGuard Config Generator](https://windscribe.com/getconfig/wireguard).
-- A client running **Xray-core v26.x+** with `masque` outbound support (e.g. recent v2rayNG, Happ, or v2rayN).
+- One of these supported clients:
+  - **Xray-core v26.x+** (e.g. recent v2rayNG, Happ, or v2rayN)
+  - **Throne** (sing-box with `masque` + `wireguard` endpoint support)
+  - **Hiddify** (v5.5.5+ with `masque` outbound + `wireguard` endpoint support)
 
 ## WARP Registration Setup
 
@@ -41,10 +44,10 @@ Then open `http://localhost:8080`.
 
 ## CLI Usage & End-to-End Test
 
-Generate a mobile JSON list or single desktop config:
+Generate configs for Xray (`xray-mobile`, `xray-desktop`), `throne`, or `hiddify`:
 
 ```bash
-node scripts/build.mjs --warp warp.secret.json --conf Germany.conf --out winarp.json
+node scripts/build.mjs --warp warp.secret.json --conf Germany.conf --format throne --endpoint-preset rnd4 --port random --out throne.json
 ```
 
 Test the live chain on Linux with an Xray binary:
