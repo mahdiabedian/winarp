@@ -670,9 +670,26 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
           .filter(Boolean);
   const firstPlainDns = dnsCandidates.find((d) => isIpAddress(d)) || "1.1.1.1";
 
+  const routeExcludeAddress = [
+    "127.0.0.0/8",
+    "10.0.0.0/8",
+    "192.168.0.0/16",
+    "169.254.0.0/16",
+    "255.255.255.255/32"
+  ];
+  const masqueCidr = isIpAddress(ep.server)
+    ? ensureCidr(ep.server.replace(/^\[|\]$/g, ""), ep.server.includes(":") ? 128 : 32)
+    : "";
+  if (masqueCidr) {
+    routeExcludeAddress.push(masqueCidr);
+  }
+
   const rules = [{ action: "sniff" }, { action: "hijack-dns", protocol: "dns" }];
   if (opts.blockQuic !== false) {
     rules.push({ action: "reject", protocol: "quic" });
+  }
+  if (masqueCidr) {
+    rules.push({ action: "route", ip_cidr: [masqueCidr], outbound: "direct" });
   }
   rules.push({ action: "route", ip_is_private: true, outbound: "direct" });
 
@@ -693,6 +710,7 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
         mtu: innerMtu,
         auto_route: true,
         strict_route: true,
+        route_exclude_address: routeExcludeAddress,
         dns_mode: "hijack"
       },
       { type: "mixed", tag: "mixed-in", listen: "127.0.0.1", listen_port: 2080 }
@@ -719,6 +737,7 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
       })
     ],
     route: {
+      auto_detect_interface: true,
       rules,
       final: "proxy",
       default_domain_resolver: "dns-local"

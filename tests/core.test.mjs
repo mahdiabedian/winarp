@@ -343,6 +343,10 @@ test("buildThroneLinks emits throne://add/<base64url> fullconfig links for Andro
   const cfg0 = JSON.parse(payload0.config);
   assert.equal(cfg0.inbounds[0].type, "tun");
   assert.equal(cfg0.inbounds[0].interface_name, undefined);
+  assert.ok(cfg0.inbounds[0].route_exclude_address.includes("162.159.198.42/32"));
+  assert.ok(!cfg0.inbounds[0].route_exclude_address.includes("172.16.0.0/12"));
+  assert.equal(cfg0.route.auto_detect_interface, true);
+  assert.ok(cfg0.route.rules.some((r) => r.outbound === "direct" && r.ip_cidr?.includes("162.159.198.42/32")));
   assert.ok(Array.isArray(cfg0.outbounds));
   assert.equal(cfg0.endpoints.length, 2);
   assert.equal(cfg0.endpoints[0].type, "masque");
