@@ -1,0 +1,5 @@
+scratch/
+*.secret.json
+xray/
+.DS_Store
+node_modules/

@@ -1,0 +1,200 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildDesktop,
+  buildMasqueOnlyConfig,
+  buildMobileList,
+  buildXrayConfig,
+  parseWarpKey,
+  parseWindscribeConf
+} from "../src/core.js";
+import { extractSec1FromPkcs8 } from "../src/warp-register.js";
+
+const SAMPLE_WARP = {
+  private_key: "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIAtX4i3k\n-----END EC PRIVATE KEY-----",
+  endpoint_pub_key: "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtest\n-----END PUBLIC KEY-----\n",
+  ipv4: "172.16.0.2",
+  ipv6: "2606:4700:110:8a36::2",
+  endpoint_v4: "162.159.198.1",
+  endpoint_v6: "2606:4700:d0::a29f:c601",
+  id: "abc-123"
+};
+
+test("parseWarpKey accepts usque, worker, and Masque-Generator {content} shapes", () => {
+  const usque = parseWarpKey(JSON.stringify(SAMPLE_WARP));
+  assert.equal(usque.priv, "MHcCAQEEIAtX4i3k");
+  assert.equal(usque.pub, "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtest");
+  assert.equal(usque.v4, "172.16.0.2");
+  assert.equal(usque.v6, "2606:4700:110:8a36::2");
+  assert.equal(usque.id, "abc-123");
+
+  const wrapped = parseWarpKey(JSON.stringify({ success: true, content: SAMPLE_WARP }));
+  assert.deepEqual(wrapped, usque);
+
+  const workerPlain = parseWarpKey({ ...SAMPLE_WARP, private_key: "MHcCAQEEIAtX4i3k" });
+  assert.equal(workerPlain.priv, "MHcCAQEEIAtX4i3k");
+});
+
+test("parseWarpKey rejects missing required fields or failure responses", () => {
+  assert.throws(() => parseWarpKey(""), /خالی/);
+  assert.throws(() => parseWarpKey("{bad"), /معتبر نیست/);
+  assert.throws(() => parseWarpKey({ success: false, message: "rate limited" }), /rate limited/);
+  assert.throws(() => parseWarpKey({ private_key: "a", ipv4: "172.16.0.2" }), /endpoint_pub_key/);
+});
+
+test("parseWindscribeConf handles CRLF, PresharedKey, multiple addresses, and filename", () => {
+  const conf = [
+    "[Interface]",
+    "PrivateKey = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=",
+    "Address = 10.20.30.40/32, fd00::1/128",
+    "DNS = 10.255.255.3",
+    "",
+    "[Peer]",
+    "PublicKey = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb=",
+    "PresharedKey = ccccccccccccccccccccccccccccccccccccccccccc=",
+    "AllowedIPs = 0.0.0.0/0, ::/0",
+    "Endpoint = de-fra-wg-001.whiskergalaxy.com:443"
+  ].join("\r\n");
+
+  const parsed = parseWindscribeConf(conf, "/downloads/Frankfurt-DE.conf");
+  assert.equal(parsed.name, "Frankfurt-DE");
+  assert.equal(parsed.privateKey, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=");
+  assert.deepEqual(parsed.address, ["10.20.30.40/32", "fd00::1/128"]);
+  assert.deepEqual(parsed.dns, ["10.255.255.3"]);
+  assert.equal(parsed.publicKey, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb=");
+  assert.equal(parsed.presharedKey, "ccccccccccccccccccccccccccccccccccccccccccc=");
+  assert.deepEqual(parsed.allowedIPs, ["0.0.0.0/0", "::/0"]);
+  assert.equal(parsed.host, "de-fra-wg-001.whiskergalaxy.com");
+  assert.equal(parsed.port, 443);
+  assert.equal(parsed.resolvedIp, "");
+});
+
+test("parseWindscribeConf handles missing PresharedKey and IPv6 endpoints", () => {
+  const conf = `
+# Windscribe comment
+[Interface]
+PrivateKey = privkey==
+Address = 10.1.2.3/32
+
+[Peer]
+PublicKey = pubkey==
+Endpoint = [2001:db8::1]:51820
+`;
+  const parsed = parseWindscribeConf(conf);
+  assert.equal(parsed.name, "2001:db8::1");
+  assert.equal(parsed.presharedKey, "");
+  assert.equal(parsed.host, "2001:db8::1");
+  assert.equal(parsed.port, 51820);
+  assert.equal(parsed.resolvedIp, "2001:db8::1");
+  assert.equal(parsed.endpoint, "[2001:db8::1]:51820");
+});
+
+test("parseWindscribeConf throws clear errors on missing fields", () => {
+  assert.throws(() => parseWindscribeConf("[Interface]\nAddress=10.0.0.1/32"), /PrivateKey/);
+  assert.throws(() => parseWindscribeConf("[Interface]\nPrivateKey=x\n[Peer]\nEndpoint=1.2.3.4:443"), /PublicKey/);
+  assert.throws(() => parseWindscribeConf("[Interface]\nPrivateKey=x\n[Peer]\nPublicKey=y"), /Endpoint/);
+});
+
+test("buildXrayConfig chains WireGuard proxy outbound via dialerProxy to MASQUE warp outbound", () => {
+  const warp = parseWarpKey(SAMPLE_WARP);
+  const ws = parseWindscribeConf(
+    `[Interface]
+PrivateKey = priv==
+Address = 10.5.5.5/32
+DNS = 10.255.255.3
+[Peer]
+PublicKey = pub==
+PresharedKey = psk==
+Endpoint = fra.example.com:443`,
+    "Germany.conf"
+  );
+  ws.resolvedIp = "198.51.100.10";
+
+  const cfg = buildXrayConfig({
+    warp,
+    ws,
+    opts: { mode: "h2", innerMtu: 1180, finalmask: true, iranDirect: true, blockQuic: true }
+  });
+
+  assert.equal(cfg.remarks, "WS Germany via WARP");
+  assert.equal(cfg.outbounds.length, 4);
+  assert.deepEqual(cfg.outbounds.map((o) => o.tag), ["proxy", "warp", "direct", "block"]);
+
+  const wg = cfg.outbounds[0];
+  assert.equal(wg.protocol, "wireguard");
+  assert.equal(wg.settings.mtu, 1180);
+  assert.equal(wg.settings.noKernelTun, true);
+  assert.equal(wg.settings.peers[0].endpoint, "198.51.100.10:443");
+  assert.equal(wg.settings.peers[0].preSharedKey, "psk==");
+  assert.equal(wg.settings.peers[0].keepAlive, 25);
+  assert.equal(wg.streamSettings.sockopt.dialerProxy, "warp");
+
+  const mq = cfg.outbounds[1];
+  assert.equal(mq.protocol, "masque");
+  assert.equal(mq.settings.address, "162.159.198.2");
+  assert.equal(mq.settings.port, 443);
+  assert.equal(mq.streamSettings.method, "masque");
+  assert.deepEqual(mq.streamSettings.tlsSettings.alpn, ["h2"]);
+  assert.deepEqual(mq.streamSettings.masqueSettings.warp.address, [
+    "172.16.0.2/32",
+    "2606:4700:110:8a36::2/128"
+  ]);
+  assert.equal(mq.streamSettings.finalmask.tcp[0].type, "fragment");
+
+  assert.ok(cfg.routing.rules.some((r) => r.network === "udp" && r.port === "443" && r.outboundTag === "block"));
+  assert.ok(cfg.routing.rules.some((r) => r.outboundTag === "direct" && r.ip?.includes("geoip:ir")));
+  assert.equal(cfg.dns.servers[0].address, "localhost");
+});
+
+test("buildXrayConfig respects routing toggles and h3 noise finalmask", () => {
+  const warp = parseWarpKey(SAMPLE_WARP);
+  const ws = parseWindscribeConf(
+    "[Interface]\nPrivateKey=p\n[Peer]\nPublicKey=k\nEndpoint=203.0.113.1:443",
+    "Test.conf"
+  );
+
+  const cfg = buildDesktop(warp, ws, {
+    mode: "h3",
+    finalmask: true,
+    iranDirect: false,
+    blockQuic: false,
+    includeV6: false,
+    dns: "8.8.8.8, 1.1.1.1"
+  });
+
+  const mq = cfg.outbounds[1];
+  assert.deepEqual(mq.streamSettings.tlsSettings.alpn, ["h3"]);
+  assert.equal(mq.streamSettings.finalmask.udp[0].type, "noise");
+  assert.equal(mq.streamSettings.finalmask.udp[0].settings.noise[0].type, "exp");
+  assert.deepEqual(mq.streamSettings.masqueSettings.warp.address, ["172.16.0.2/32"]);
+  assert.deepEqual(cfg.dns.servers, ["8.8.8.8", "1.1.1.1"]);
+  assert.ok(!cfg.routing.rules.some((r) => r.port === "443"));
+  assert.ok(!cfg.routing.rules.some((r) => r.ip?.includes("geoip:ir")));
+
+  const list = buildMobileList(warp, [ws, ws], {});
+  assert.equal(list.length, 2);
+  assert.deepEqual(list[0].outbounds[1].streamSettings.tlsSettings.alpn, ["h2"]);
+
+  const mqOnly = buildMasqueOnlyConfig(warp, { mode: "h3" });
+  assert.equal(mqOnly.outbounds[0].tag, "proxy");
+  assert.equal(mqOnly.outbounds[0].protocol, "masque");
+  assert.deepEqual(mqOnly.outbounds[0].streamSettings.tlsSettings.alpn, ["h3"]);
+
+  const mqOnlyDefault = buildMasqueOnlyConfig(warp, {});
+  assert.deepEqual(mqOnlyDefault.outbounds[0].streamSettings.tlsSettings.alpn, ["h2"]);
+  assert.equal(mqOnlyDefault.remarks, "WARP MASQUE (h2)");
+});
+
+test("extractSec1FromPkcs8 extracts SEC1 ECPrivateKey with prime256v1 OID", async () => {
+  const kp = await globalThis.crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const pkcs8 = new Uint8Array(await globalThis.crypto.subtle.exportKey("pkcs8", kp.privateKey));
+  const sec1 = extractSec1FromPkcs8(pkcs8);
+  assert.equal(sec1[0], 0x30);
+  // Contains prime256v1 OID (1.2.840.10045.3.1.7)
+  const hex = Buffer.from(sec1).toString("hex");
+  assert.ok(hex.includes("a00a06082a8648ce3d030107"));
+});

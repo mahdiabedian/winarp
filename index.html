@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WinARP | تولید کانفیگ Windscribe روی WARP MASQUE برای Xray</title>
+  <style>
+    :root {
+      --bg: #000;
+      --card: #080809;
+      --line: #1f1f23;
+      --tx: #f4f4f5;
+      --mut: #8e8e93;
+      --ac: #e4e4e7;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --err: #f87171;
+      --field: #020203;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--tx);
+      font: 14px/1.65 system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      min-height: 100vh;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(0, 0, 0, 0.9);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+      padding: 14px 16px;
+    }
+    .hdr-inner {
+      max-width: 1020px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid #2e2e34;
+      background: #111114;
+      color: var(--ac);
+    }
+    .badge.warn {
+      color: var(--warn);
+      border-color: rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.08);
+    }
+    main {
+      max-width: 1020px;
+      margin: 20px auto 48px;
+      padding: 0 14px;
+      display: grid;
+      gap: 18px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 1.05rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .card h2 small {
+      color: var(--mut);
+      font-weight: 400;
+      font-size: 0.82rem;
+    }
+    .grid2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px 16px;
+    }
+    @media (max-width: 720px) {
+      .grid2 { grid-template-columns: 1fr; }
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+    .field.full { grid-column: 1 / -1; }
+    label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #c4c4ca;
+    }
+    input, select, textarea {
+      width: 100%;
+      background: var(--field);
+      color: var(--tx);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font: inherit;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input, select { height: 40px; }
+    textarea {
+      min-height: 96px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+    .ltr, input[type="url"], input[type="number"] {
+      direction: ltr;
+      text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+    }
+    textarea.mono {
+      direction: ltr;
+      text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: #6b6b76;
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--mut);
+      margin: 0;
+    }
+    .hint a {
+      color: #d4d4d8;
+      text-decoration: underline;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 40px;
+      padding: 0 16px;
+      border-radius: 9px;
+      border: 1px solid #2c2c32;
+      background: #121215;
+      color: var(--tx);
+      font: inherit;
+      font-weight: 600;
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .btn:hover:not(:disabled) {
+      background: #1b1b20;
+      border-color: #42424a;
+    }
+    .btn.primary {
+      background: #e4e4e7;
+      color: #09090b;
+      border-color: #e4e4e7;
+    }
+    .btn.primary:hover:not(:disabled) {
+      background: #ffffff;
+    }
+    .btn.danger {
+      color: var(--err);
+      border-color: rgba(248, 113, 113, 0.3);
+      background: rgba(248, 113, 113, 0.06);
+      height: 34px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .status {
+      font-size: 13px;
+      min-height: 20px;
+      color: var(--mut);
+      margin-top: 8px;
+      word-break: break-word;
+    }
+    .status.ok { color: var(--ok); }
+    .status.warn { color: var(--warn); }
+    .status.err { color: var(--err); }
+    .kv-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: #040405;
+      display: none;
+      gap: 6px 18px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+    }
+    .kv-box.show { display: flex; }
+    .kv-box code {
+      direction: ltr;
+      unicode-bidi: isolate;
+      color: #e4e4e7;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+    }
+    .ws-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .ws-item {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+      background: #040405;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+    .ws-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      align-items: center;
+    }
+    .ws-name {
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .ws-ep {
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: var(--mut);
+      direction: ltr;
+    }
+    .ws-ip-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+    .ws-ip-wrap input {
+      width: 190px;
+      height: 34px;
+      font-size: 12px;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 40px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .check-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: #e4e4e7;
+      cursor: pointer;
+    }
+    .tabs {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+      background: #020203;
+      border: 1px solid var(--line);
+      margin-bottom: 12px;
+    }
+    .tabs button {
+      border: 0;
+      background: transparent;
+      color: var(--mut);
+      padding: 7px 14px;
+      border-radius: 7px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tabs button.active {
+      background: #e4e4e7;
+      color: #09090b;
+    }
+    .alert {
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      margin-bottom: 12px;
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.08);
+      color: #fde68a;
+    }
+    .file-label {
+      position: relative;
+      overflow: hidden;
+    }
+    .file-label input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .hidden { display: none !important; }
+    #outputText {
+      min-height: 260px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hdr-inner">
+      <h1>
+        <span>WinARP</span>
+        <span class="badge">WARP MASQUE &rarr; Windscribe WireGuard</span>
+      </h1>
+      <span class="badge warn">Xray-core v26+ (v2rayNG / Happ / v2rayN)</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- Card 1: WARP Key -->
+    <section class="card">
+      <h2>۱. کلید WARP MASQUE <small>لایه بیرونی برای عبور از فیلترینگ</small></h2>
+      <div class="grid2">
+        <div class="field">
+          <label for="apiPreset">انتخاب سرور ثبت‌نام (Registration API)</label>
+          <select id="apiPreset">
+            <option value="custom">آدرس Worker شخصی (پیشنهادی)</option>
+            <option value="https://masque.configwireguard.workers.dev/">سرویس شخص ثالث #1 (اشتراکی / محدودیت درخواست)</option>
+            <option value="https://masque.configwireguard2.workers.dev/">سرویس شخص ثالث #2 (اشتراکی / محدودیت درخواست)</option>
+            <option value="https://masque.configwireguard3.workers.dev/">سرویس شخص ثالث #3 (اشتراکی / محدودیت درخواست)</option>
+            <option value="https://masque.configwireguard4.workers.dev/">سرویس شخص ثالث #4 (اشتراکی / محدودیت درخواست)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="apiUrl">Registration API URL</label>
+          <input id="apiUrl" type="url" placeholder="https://winarp-warp.yourname.workers.dev/" spellcheck="false">
+          <p class="hint">مرورگر به دلیل CORS مستقیم به Cloudflare وصل نمی‌شود. فایل <code>worker/worker.js</code> را روی حساب رایگان خودتان دیپلوی کنید یا از روش دستی زیر استفاده کنید.</p>
+        </div>
+        <div class="field full">
+          <div class="row">
+            <button id="btnRegister" class="btn primary" type="button">ثبت حساب جدید WARP</button>
+            <label class="btn file-label">
+              <span>آپلود فایل JSON (usque)</span>
+              <input id="warpFile" type="file" accept=".json,application/json">
+            </label>
+            <button id="btnToggleWarpPaste" class="btn" type="button">وارد کردن دستی JSON</button>
+          </div>
+        </div>
+        <div id="warpPasteBox" class="field full hidden">
+          <label for="warpJsonInput">متن JSON کلید WARP (خروجی usque، Worker یا Masque-Generator)</label>
+          <textarea id="warpJsonInput" class="mono" placeholder='{"private_key": "...", "endpoint_pub_key": "...", "ipv4": "172.16.0.2", ...}'></textarea>
+          <div class="row">
+            <button id="btnParseWarp" class="btn" type="button">اعمال JSON</button>
+          </div>
+        </div>
+      </div>
+      <div id="warpStatus" class="status">هنوز کلید WARP بارگذاری نشده است.</div>
+      <div id="warpMeta" class="kv-box">
+        <span>Account ID: <code id="metaId">-</code></span>
+        <span>IPv4: <code id="metaV4">-</code></span>
+        <span>IPv6: <code id="metaV6">-</code></span>
+      </div>
+    </section>
+
+    <!-- Card 2: Windscribe -->
+    <section class="card">
+      <h2>۲. کانفیگ‌های Windscribe Pro <small>لایه داخلی و IP خروجی نهایی</small></h2>
+      <p class="hint" style="margin-bottom: 12px;">
+        فایل‌های <code>.conf</code> را از
+        <a href="https://windscribe.com/getconfig/wireguard" target="_blank" rel="noopener noreferrer">Windscribe WireGuard Config Generator</a>
+        (نیازمند اشتراک Pro یا Build-a-Plan، پورت پیشنهادی 443) دریافت و اینجا اضافه کنید. هیچ رمز عبوری از شما گرفته نمی‌شود.
+      </p>
+      <div class="row" style="margin-bottom: 12px;">
+        <label class="btn primary file-label">
+          <span>انتخاب فایل(های) .conf</span>
+          <input id="wsFiles" type="file" accept=".conf,.txt" multiple>
+        </label>
+        <button id="btnToggleWsPaste" class="btn" type="button">افزودن متنی .conf</button>
+      </div>
+      <div id="wsPasteBox" class="grid2 hidden" style="margin-bottom: 12px;">
+        <div class="field">
+          <label for="wsPasteName">نام لوکیشن (اختیاری)</label>
+          <input id="wsPasteName" type="text" placeholder="مثلاً Germany - Frankfurt">
+        </div>
+        <div class="field full">
+          <label for="wsPasteText">متن فایل .conf</label>
+          <textarea id="wsPasteText" class="mono" placeholder="[Interface]&#10;PrivateKey = ...&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = ...:443"></textarea>
+        </div>
+        <div class="field full">
+          <div class="row">
+            <button id="btnAddWsPaste" class="btn" type="button">افزودن به لیست</button>
+          </div>
+        </div>
+      </div>
+      <div id="wsStatus" class="status">هنوز هیچ کانفیگ Windscribe اضافه نشده است.</div>
+      <div id="wsList" class="ws-list"></div>
+    </section>
+
+    <!-- Card 3: Options -->
+    <section class="card">
+      <h2>۳. تنظیمات زنجیره و Xray <small>MASQUE + WireGuard</small></h2>
+      <div class="grid2">
+        <div class="field">
+          <label for="masqueEndpointPreset">Endpoint کلودفلر (MASQUE)</label>
+          <select id="masqueEndpointPreset">
+            <option value="162.159.198.2">Official Primary | 162.159.198.2</option>
+            <option value="162.159.199.2">Official Backup | 162.159.199.2</option>
+            <option value="consumer-masque.cloudflareclient.com">Domain | consumer-masque.cloudflareclient.com</option>
+            <option value="custom">IP یا دامنه دلخواه...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="masqueEndpoint">آدرس Endpoint (قابل ویرایش)</label>
+          <input id="masqueEndpoint" class="ltr" type="text" value="162.159.198.2" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="masquePort">پورت MASQUE</label>
+          <input id="masquePort" type="number" min="1" max="65535" value="443">
+        </div>
+        <div class="field">
+          <label for="mode">پروتکل انتقال MASQUE (ALPN)</label>
+          <select id="mode">
+            <option value="h2" selected>HTTP/2 over TLS/TCP (h2) - پیش‌فرض، پایدارتر</option>
+            <option value="h3">HTTP/3 over QUIC (h3)</option>
+          </select>
+          <p class="hint">اگر h2 کند بود و UDP باز است، h3 را امتحان کنید.</p>
+        </div>
+        <div class="field">
+          <label for="sni">SNI برای TLS</label>
+          <input id="sni" class="ltr" type="text" value="consumer-masque.cloudflareclient.com" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="innerMtu">MTU لایه داخلی (WireGuard)</label>
+          <input id="innerMtu" type="number" min="576" max="1420" value="1200">
+          <p class="hint">برای جلوگیری از تکه‌تکه شدن بسته‌ها داخل MASQUE (MTU=1280) مقدار 1120 تا 1200 مناسب است.</p>
+        </div>
+        <div class="field">
+          <label for="dns">DNS (جداشده با ویرگول)</label>
+          <input id="dns" class="ltr" type="text" value="1.1.1.1" spellcheck="false">
+        </div>
+        <div class="field">
+          <label>تنظیمات مسیریابی و ضد فیلتر</label>
+          <label class="check-row">
+            <input id="finalmask" type="checkbox">
+            <span>فعال‌سازی Fragment (در h2) / Noise (در h3)</span>
+          </label>
+          <label class="check-row">
+            <input id="iranDirect" type="checkbox" checked>
+            <span>عبور مستقیم سایت‌ها و IPهای ایران (Direct)</span>
+          </label>
+          <label class="check-row">
+            <input id="blockQuic" type="checkbox" checked>
+            <span>مسدودسازی QUIC خروجی (UDP 443) برای پایداری بیشتر</span>
+          </label>
+          <label class="check-row">
+            <input id="includeV6" type="checkbox" checked>
+            <span>استفاده از آدرس IPv6 تونل WARP (در صورت وجود)</span>
+          </label>
+          <label class="check-row">
+            <input id="useWsDns" type="checkbox">
+            <span>اولویت با DNS داخل فایل Windscribe (مثل ROBERT)</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Card 4: Output -->
+    <section class="card">
+      <h2>۴. خروجی کانفیگ Xray <small>نیازمند Xray-core v26.x یا جدیدتر</small></h2>
+      <div class="alert">
+        <strong>هشدار امنیتی:</strong> خروجی تولیدشده شامل کلیدهای خصوصی (<code>PrivateKey</code> / <code>secretKey</code>) حساب WARP و Windscribe شماست. آن را با دیگران به اشتراک نگذارید. تمام پردازش‌ها به‌صورت محلی در مرورگر انجام می‌شود.
+      </div>
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+        <div class="tabs" role="tablist">
+          <button id="tabMobile" class="active" type="button">v2rayNG / Happ (لیست موبایل)</button>
+          <button id="tabDesktop" type="button">v2rayN (تکی دسکتاپ)</button>
+        </div>
+        <div id="desktopSelectWrap" class="field hidden" style="min-width: 220px;">
+          <select id="desktopLocSelect"></select>
+        </div>
+      </div>
+      <div class="row" style="margin-bottom: 10px;">
+        <button id="btnCopy" class="btn primary" type="button" disabled>کپی JSON</button>
+        <button id="btnDownload" class="btn" type="button" disabled>دانلود فایل .json</button>
+      </div>
+      <div id="outStatus" class="status">برای ساخت خروجی، کلید WARP و حداقل یک فایل .conf اضافه کنید.</div>
+      <textarea id="outputText" class="mono" readonly placeholder="کانفیگ Xray اینجا نمایش داده می‌شود..."></textarea>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
