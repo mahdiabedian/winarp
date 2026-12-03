@@ -9,6 +9,7 @@ import {
   buildMasqueOnlyConfig,
   buildMobileList,
   buildThroneConfig,
+  buildThroneLinks,
   buildXrayConfig,
   generateMasqueEndpoints,
   parseCustomEndpoints,
@@ -309,41 +310,55 @@ test("buildMobileList expands variantsPerLocation with distinct endpoints, ports
   assert.equal(list[2].outbounds[1].settings.port, 8095);
 });
 
-test("buildThroneConfig outputs Xray configJsonArray where each entry is a single chained profile", () => {
+test("buildThroneLinks emits throne://add/<base64url> fullconfig links for Android and Desktop", () => {
   const warp = parseWarpKey(SAMPLE_WARP);
   const ws = parseWindscribeConf(
     "[Interface]\nPrivateKey=priv==\nAddress=10.5.5.5/32\n[Peer]\nPublicKey=pub==\nPresharedKey=psk==\nEndpoint=198.51.100.10:443",
     "DE.conf"
   );
 
-  const single = buildThroneConfig(warp, [ws], {
+  const decodeLink = (link) => {
+    assert.ok(link.startsWith("throne://add/"));
+    const b64 = link.slice("throne://add/".length);
+    assert.match(b64, /^[A-Za-z0-9\-_=]+$/);
+    assert.equal(b64.length % 4, 0);
+    const std = b64.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(Buffer.from(std, "base64").toString("utf8"));
+  };
+
+  const singleLinks = buildThroneLinks(warp, [ws], {
     mode: "h2",
     masqueEndpoint: "162.159.198.42",
     masquePort: 8443,
     sni: "tgju.org",
     innerMtu: 1180,
-    finalmask: true
+    blockQuic: true
   });
-  assert.ok(Array.isArray(single));
-  assert.equal(single.length, 1);
-  assert.equal(single[0].remarks, "WS DE · 162.159.198.42:8443");
-  assert.equal(single[0].inbounds, undefined);
-  assert.equal(single[0].dns, undefined);
-  assert.equal(single[0].routing, undefined);
-  assert.equal(single[0].outbounds.length, 2);
-  assert.equal(single[0].outbounds[0].tag, "proxy");
-  assert.equal(single[0].outbounds[0].protocol, "wireguard");
-  assert.equal(single[0].outbounds[0].settings.mtu, 1180);
-  assert.equal(single[0].outbounds[0].settings.peers[0].preSharedKey, "psk==");
-  assert.equal(single[0].outbounds[0].streamSettings.sockopt.dialerProxy, "warp");
-  assert.equal(single[0].outbounds[1].tag, "warp");
-  assert.equal(single[0].outbounds[1].protocol, "masque");
-  assert.equal(single[0].outbounds[1].settings.address, "162.159.198.42");
-  assert.equal(single[0].outbounds[1].settings.port, 8443);
-  assert.deepEqual(single[0].outbounds[1].streamSettings.tlsSettings.alpn, ["h2"]);
-  assert.equal(single[0].outbounds[1].streamSettings.finalmask.tcp[0].type, "fragment");
+  assert.equal(singleLinks.length, 1);
+  const payload0 = decodeLink(singleLinks[0]);
+  assert.equal(payload0.name, "WS DE · 162.159.198.42:8443");
+  assert.equal(payload0.type, "custom");
+  assert.equal(payload0.subtype, "fullconfig");
 
-  const multi = buildThroneConfig(warp, [ws], {
+  const cfg0 = JSON.parse(payload0.config);
+  assert.equal(cfg0.inbounds[0].type, "tun");
+  assert.equal(cfg0.inbounds[0].interface_name, undefined);
+  assert.ok(Array.isArray(cfg0.outbounds));
+  assert.equal(cfg0.endpoints.length, 2);
+  assert.equal(cfg0.endpoints[0].type, "masque");
+  assert.equal(cfg0.endpoints[0].tag, "warp");
+  assert.equal(cfg0.endpoints[0].http_version, 2);
+  assert.equal(cfg0.endpoints[0].server, "162.159.198.42");
+  assert.equal(cfg0.endpoints[0].server_port, 8443);
+  assert.equal(cfg0.endpoints[0].tls.server_name, "tgju.org");
+  assert.equal(cfg0.endpoints[1].type, "wireguard");
+  assert.equal(cfg0.endpoints[1].tag, "proxy");
+  assert.equal(cfg0.endpoints[1].detour, "warp");
+  assert.equal(cfg0.endpoints[1].mtu, 1180);
+  assert.equal(cfg0.endpoints[1].peers[0].pre_shared_key, "psk==");
+  assert.ok(cfg0.route.rules.some((r) => r.action === "reject" && r.protocol === "quic"));
+
+  const multiText = buildThroneConfig(warp, [ws], {
     mode: "h3",
     variantsPerLocation: 2,
     endpointList: [
@@ -352,17 +367,15 @@ test("buildThroneConfig outputs Xray configJsonArray where each entry is a singl
     ],
     rotateSni: true,
     sni: "tgju.org",
-    finalmask: true
+    blockQuic: false
   });
-  assert.equal(multi.length, 2);
-  assert.equal(multi[0].remarks, "WS DE · 162.159.198.11:443");
-  assert.equal(multi[1].remarks, "WS DE · 162.159.198.22:8095");
-  assert.deepEqual(multi[0].outbounds[1].streamSettings.tlsSettings.alpn, ["h3"]);
-  assert.equal(multi[0].outbounds[1].streamSettings.finalmask.udp[0].type, "noise");
-  assert.notEqual(
-    multi[0].outbounds[1].streamSettings.tlsSettings.serverName,
-    multi[1].outbounds[1].streamSettings.tlsSettings.serverName
-  );
+  const lines = multiText.split("\n");
+  assert.equal(lines.length, 2);
+  const cfgA = JSON.parse(decodeLink(lines[0]).config);
+  const cfgB = JSON.parse(decodeLink(lines[1]).config);
+  assert.equal(cfgA.endpoints[0].http_version, 3);
+  assert.notEqual(cfgA.endpoints[0].tls.server_name, cfgB.endpoints[0].tls.server_name);
+  assert.ok(!cfgA.route.rules.some((r) => r.protocol === "quic"));
 });
 
 test("buildHiddifyConfig hides MASQUE outbounds with §hide§ and detours WireGuard endpoints through them", () => {

@@ -17,7 +17,7 @@ Live Web App (English / فارسی): **https://mahdiabedian.github.io/winarp/**
 - A **Windscribe Pro** (or Build-a-Plan) account to download WireGuard `.conf` file(s) from the [Windscribe WireGuard Config Generator](https://windscribe.com/getconfig/wireguard).
 - One of these supported clients:
   - **Xray-core v26.x+** (e.g. recent v2rayNG, Happ, or v2rayN)
-  - **Throne** (recent Throne with bundled Xray `masque` support — imports each item as a single chained Custom Xray Config)
+  - **Throne** (Android & Desktop — generates `throne://add/...` fullconfig links that import as a single self-contained sing-box MASQUE + WireGuard chain)
   - **Hiddify** (v5.5.5+ with `masque` outbound + `wireguard` endpoint support)
 
 ## WARP Registration Setup
@@ -47,7 +47,7 @@ Then open `http://localhost:8080`.
 Generate configs for Xray (`xray-mobile`, `xray-desktop`), `throne`, or `hiddify`:
 
 ```bash
-node scripts/build.mjs --warp warp.secret.json --conf Germany.conf --format throne --endpoint-preset rnd4 --port random --out throne.json
+node scripts/build.mjs --warp warp.secret.json --conf Germany.conf --format throne --endpoint-preset rnd4 --port random --out throne.txt
 ```
 
 Test the live chain on Linux with an Xray binary:

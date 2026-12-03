@@ -2,7 +2,7 @@ import {
   buildDesktop,
   buildHiddifyConfig,
   buildMobileList,
-  buildThroneConfig,
+  buildThroneLinks,
   generateMasqueEndpoints,
   isIpAddress,
   parseWarpKey,
@@ -206,27 +206,31 @@ function updateOutput() {
   }
 
   try {
-    let data;
+    let outStr = "";
     let profileCount = 1;
     if (state.tab === "desktop") {
       const idx = Math.min(state.desktopIndex, state.wsList.length - 1);
       const ep = state.endpointList[0] || { server: opts.masqueEndpoint, port: opts.masquePort };
-      data = buildDesktop(state.warp, state.wsList[idx], {
+      const data = buildDesktop(state.warp, state.wsList[idx], {
         ...opts,
         masqueEndpoint: ep.server,
         masquePort: ep.port
       });
+      outStr = JSON.stringify(data, null, 2);
     } else if (state.tab === "throne") {
-      data = buildThroneConfig(state.warp, state.wsList, opts);
-      profileCount = data.length;
+      const links = buildThroneLinks(state.warp, state.wsList, opts);
+      outStr = links.join("\n");
+      profileCount = links.length;
     } else if (state.tab === "hiddify") {
-      data = buildHiddifyConfig(state.warp, state.wsList, opts);
+      const data = buildHiddifyConfig(state.warp, state.wsList, opts);
+      outStr = JSON.stringify(data, null, 2);
       profileCount = data.endpoints.length;
     } else {
-      data = buildMobileList(state.warp, state.wsList, opts);
+      const data = buildMobileList(state.warp, state.wsList, opts);
+      outStr = JSON.stringify(data, null, 2);
       profileCount = data.length;
     }
-    outEl.value = JSON.stringify(data, null, 2);
+    outEl.value = outStr;
     copyBtn.disabled = false;
     dlBtn.disabled = false;
 
@@ -701,10 +705,10 @@ $("sni").addEventListener("input", () => {
 });
 
 const TAB_META = {
-  mobile: { btn: "tabMobile", note: "noteMobile", file: "winarp-xray-mobile.json" },
-  desktop: { btn: "tabDesktop", note: "noteDesktop", file: "winarp-xray-desktop.json" },
-  throne: { btn: "tabThrone", note: "noteThrone", file: "winarp-throne.json" },
-  hiddify: { btn: "tabHiddify", note: "noteHiddify", file: "winarp-hiddify.json" }
+  mobile: { btn: "tabMobile", note: "noteMobile", file: "winarp-xray-mobile.json", mime: "application/json;charset=utf-8" },
+  desktop: { btn: "tabDesktop", note: "noteDesktop", file: "winarp-xray-desktop.json", mime: "application/json;charset=utf-8" },
+  throne: { btn: "tabThrone", note: "noteThrone", file: "winarp-throne.txt", mime: "text/plain;charset=utf-8" },
+  hiddify: { btn: "tabHiddify", note: "noteHiddify", file: "winarp-hiddify.json", mime: "application/json;charset=utf-8" }
 };
 
 function setTab(tab) {
@@ -742,12 +746,12 @@ $("btnCopy").addEventListener("click", async () => {
 $("btnDownload").addEventListener("click", () => {
   const text = $("outputText").value;
   if (!text) return;
-  const filename = TAB_META[state.tab]?.file || "winarp-config.json";
-  const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+  const meta = TAB_META[state.tab] || { file: "winarp-config.json", mime: "application/json;charset=utf-8" };
+  const blob = new Blob([text], { type: meta.mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  a.download = meta.file;
   a.click();
   URL.revokeObjectURL(url);
 });

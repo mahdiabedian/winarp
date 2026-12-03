@@ -183,9 +183,12 @@ if (masqueOnly) {
   }
 }
 
-const json = JSON.stringify(result, null, 2) + "\n";
+const outText =
+  typeof result === "string"
+    ? result + (result.endsWith("\n") ? "" : "\n")
+    : JSON.stringify(result, null, 2) + "\n";
 if (outPath) {
-  fs.writeFileSync(outPath, json, "utf8");
+  fs.writeFileSync(outPath, outText, "utf8");
 } else {
-  process.stdout.write(json);
+  process.stdout.write(outText);
 }

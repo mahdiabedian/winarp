@@ -639,37 +639,116 @@ export function buildMobileList(warp, wsList, opts = {}) {
   });
 }
 
-export function buildThroneConfig(warp, wsList, opts = {}) {
+export function utf8ToBase64Url(str) {
+  const bytes = new TextEncoder().encode(String(str));
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
+  if (!warp) throw new Error("WARP key is not set.");
+  if (!ws) throw new Error("Windscribe config is not set.");
+
+  const mode = opts.mode === "h3" ? "h3" : "h2";
+  const includeV6 = opts.includeV6 !== false;
+  const innerMtu = Number(opts.innerMtu || 1200);
+
+  const warpAddress = [ensureCidr(warp.v4, 32)];
+  if (includeV6 && warp.v6) {
+    warpAddress.push(ensureCidr(warp.v6, 128));
+  }
+
+  const dnsCandidates =
+    opts.useWsDns && ws.dns?.length
+      ? ws.dns
+      : String(opts.dns || "1.1.1.1")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+  const firstPlainDns = dnsCandidates.find((d) => isIpAddress(d)) || "1.1.1.1";
+
+  const rules = [{ action: "sniff" }, { action: "hijack-dns", protocol: "dns" }];
+  if (opts.blockQuic !== false) {
+    rules.push({ action: "reject", protocol: "quic" });
+  }
+  rules.push({ action: "route", ip_is_private: true, outbound: "direct" });
+
+  return {
+    log: { level: "info" },
+    dns: {
+      servers: [
+        { tag: "dns-remote", type: "udp", server: firstPlainDns, detour: "proxy" },
+        { tag: "dns-local", type: "local" }
+      ],
+      final: "dns-remote"
+    },
+    inbounds: [
+      {
+        type: "tun",
+        tag: "tun-in",
+        address: ["172.19.0.1/30"],
+        mtu: innerMtu,
+        auto_route: true,
+        strict_route: true,
+        dns_mode: "hijack"
+      },
+      { type: "mixed", tag: "mixed-in", listen: "127.0.0.1", listen_port: 2080 }
+    ],
+    outbounds: [{ type: "direct", tag: "direct" }],
+    endpoints: [
+      {
+        type: "masque",
+        tag: "warp",
+        server: ep.server,
+        server_port: Number(ep.port),
+        private_key: warp.priv,
+        peer_public_key: warp.pub,
+        http_version: mode === "h3" ? 3 : 2,
+        mtu: 1280,
+        address: warpAddress,
+        tls: { enabled: true, server_name: sni }
+      },
+      buildSingboxWgEndpoint({
+        tag: "proxy",
+        ws,
+        detour: "warp",
+        innerMtu
+      })
+    ],
+    route: {
+      rules,
+      final: "proxy",
+      default_domain_resolver: "dns-local"
+    }
+  };
+}
+
+export function buildThroneLinks(warp, wsList, opts = {}) {
   if (!warp) throw new Error("WARP key is not set.");
   const profiles = expandChainedProfiles(wsList, opts);
-  const seenRemarks = new Set();
+  const seenNames = new Set();
 
   return profiles.map(({ ws, ep, sni }) => {
-    const wgOutbound = buildWireguardProxyOutbound({
-      ws,
-      innerMtu: opts.innerMtu,
-      dialerProxy: "warp"
-    });
-    const masqueOutbound = buildMasqueOutbound(
-      warp,
-      {
-        ...opts,
-        masqueEndpoint: ep.server,
-        masquePort: ep.port,
-        sni
-      },
-      "warp"
-    );
-    const remarks = makeUniqueTag(
+    const name = makeUniqueTag(
       `WS ${ws.name} · ${formatHostPort(ep.server, ep.port)}`,
-      seenRemarks
+      seenNames
     );
-    return {
-      remarks,
-      log: { loglevel: "warning" },
-      outbounds: [wgOutbound, masqueOutbound]
+    const fullConfig = buildThroneFullConfig({ warp, ws, ep, sni, opts });
+    const payload = {
+      name,
+      type: "custom",
+      subtype: "fullconfig",
+      config: JSON.stringify(fullConfig)
     };
+    return `throne://add/${utf8ToBase64Url(JSON.stringify(payload))}`;
   });
+}
+
+export function buildThroneConfig(warp, wsList, opts = {}) {
+  return buildThroneLinks(warp, wsList, opts).join("\n");
 }
 
 export function buildHiddifyConfig(warp, wsList, opts = {}) {
