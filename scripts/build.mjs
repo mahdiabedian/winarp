@@ -6,6 +6,7 @@ import {
   buildDesktop,
   buildMasqueOnlyConfig,
   buildMobileList,
+  generateMasqueEndpoints,
   isIpAddress,
   parseWarpKey,
   parseWindscribeConf
@@ -17,20 +18,23 @@ function usage() {
   node scripts/build.mjs --warp <warp.json> --masque-only [options]
 
 Options:
-  --mode <h2|h3>         MASQUE transport ALPN (default: h2)
-  --endpoint <host>      MASQUE Cloudflare endpoint (default: 162.159.198.2)
-  --port <num>           MASQUE port (default: 443)
-  --sni <host>           MASQUE TLS SNI (default: consumer-masque.cloudflareclient.com)
-  --mtu <num>            Inner WireGuard MTU (default: 1200)
-  --dns <ip,...>         DNS servers (default: 1.1.1.1)
-  --finalmask            Enable fragment (h2) / noise (h3)
-  --no-iran-direct       Disable Iran direct rules/DNS
-  --no-block-quic        Disable UDP/443 block rule
-  --no-v6                Disable IPv6 WARP tunnel address
-  --desktop              Output single desktop config (first .conf) instead of mobile array
-  --masque-only          Output MASQUE-only smoke test config (no Windscribe)
-  --no-resolve           Do not resolve Windscribe endpoint hostname via system DNS
-  --out <file>           Write output to file instead of stdout`);
+  --mode <h2|h3>                 MASQUE transport ALPN (default: h2)
+  --endpoint <host>              Fixed MASQUE Cloudflare endpoint (default: 162.159.198.2)
+  --endpoint-preset <name>       rnd4|rnd6|rnd|official4|official6|backup
+  --port <num|random>            MASQUE port or "random" (default: 443)
+  --variants <num>               Profiles per Windscribe .conf (default: 1)
+  --sni <host>                   MASQUE TLS SNI (default: consumer-masque.cloudflareclient.com)
+  --rotate-sni                   Rotate SNI across generated profiles
+  --mtu <num>                    Inner WireGuard MTU (default: 1200)
+  --dns <ip,...>                 DNS servers (default: 1.1.1.1)
+  --finalmask                    Enable fragment (h2) / noise (h3)
+  --no-iran-direct               Disable Iran direct rules/DNS
+  --no-block-quic                Disable UDP/443 block rule
+  --no-v6                        Disable IPv6 WARP tunnel address
+  --desktop                      Output single desktop config (first .conf) instead of mobile array
+  --masque-only                  Output MASQUE-only smoke test config (no Windscribe)
+  --no-resolve                   Do not resolve Windscribe endpoint hostname via system DNS
+  --out <file>                   Write output to file instead of stdout`);
 }
 
 const args = process.argv.slice(2);
@@ -40,6 +44,8 @@ let outPath = "";
 let desktop = false;
 let masqueOnly = false;
 let resolveDns = true;
+let endpointPreset = "";
+let portArg = "443";
 const opts = {};
 
 for (let i = 0; i < args.length; i++) {
@@ -64,11 +70,21 @@ for (let i = 0; i < args.length; i++) {
     case "--endpoint":
       opts.masqueEndpoint = next();
       break;
+    case "--endpoint-preset":
+      endpointPreset = next();
+      break;
     case "--port":
-      opts.masquePort = Number(next());
+      portArg = next();
+      if (portArg !== "random") opts.masquePort = Number(portArg);
+      break;
+    case "--variants":
+      opts.variantsPerLocation = Number(next());
       break;
     case "--sni":
       opts.sni = next();
+      break;
+    case "--rotate-sni":
+      opts.rotateSni = true;
       break;
     case "--mtu":
       opts.innerMtu = Number(next());
@@ -115,8 +131,22 @@ if (!warpPath || (!masqueOnly && confPaths.length === 0)) {
 
 const warp = parseWarpKey(fs.readFileSync(warpPath, "utf8"));
 
+const applyPreset = (count) => {
+  if (!endpointPreset && portArg !== "random") return;
+  const generated = generateMasqueEndpoints({
+    preset: endpointPreset || (opts.masqueEndpoint ? "custom" : "rnd4"),
+    count,
+    portMode: portArg,
+    customText: opts.masqueEndpoint || ""
+  });
+  opts.endpointList = generated;
+  opts.masqueEndpoint = generated[0].server;
+  opts.masquePort = generated[0].port;
+};
+
 let result;
 if (masqueOnly) {
+  applyPreset(1);
   result = buildMasqueOnlyConfig(warp, opts);
 } else {
   const wsList = [];
@@ -132,6 +162,8 @@ if (masqueOnly) {
     }
     wsList.push(ws);
   }
+  const variants = Math.max(1, Number(opts.variantsPerLocation) || 1);
+  applyPreset(desktop ? 1 : wsList.length * variants);
   result = desktop ? buildDesktop(warp, wsList[0], opts) : buildMobileList(warp, wsList, opts);
 }
 

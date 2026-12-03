@@ -458,21 +458,54 @@
       <h2 data-i18n-html="card3Title">3. Chain &amp; Xray Options <small>MASQUE + WireGuard</small></h2>
       <div class="grid2">
         <div class="field">
-          <label for="masqueEndpointPreset" data-i18n="masqueEndpointPresetLabel">Cloudflare MASQUE Endpoint</label>
+          <label for="masqueEndpointPreset" data-i18n="masqueEndpointPresetLabel">Cloudflare MASQUE Endpoint Pool</label>
           <select id="masqueEndpointPreset">
-            <option value="162.159.198.2">Official Primary | 162.159.198.2</option>
-            <option value="162.159.199.2">Official Backup | 162.159.199.2</option>
-            <option value="consumer-masque.cloudflareclient.com">Domain | consumer-masque.cloudflareclient.com</option>
-            <option value="custom" data-i18n="masqueEpCustom">Custom IP or domain...</option>
+            <option value="rnd4" selected data-i18n="masqueEpRnd4">Random Range | 162.159.198.0/24 (IPv4, Recommended)</option>
+            <option value="rnd6" data-i18n="masqueEpRnd6">Random Range | 2606:4700:103::/64 (IPv6)</option>
+            <option value="rnd" data-i18n="masqueEpRndMix">Random Mix | IPv4 + IPv6 Ranges</option>
+            <option value="official4" data-i18n="masqueEpOfficial4">Official IPv4 | 162.159.198.2, 162.159.199.2</option>
+            <option value="official6" data-i18n="masqueEpOfficial6">Official IPv6 | 2606:4700:103::2, 104::2</option>
+            <option value="backup" data-i18n="masqueEpBackup">Combined + Backup Domains (bestcf)</option>
+            <option value="custom" data-i18n="masqueEpCustom">Custom IP(s) / Domain(s)...</option>
           </select>
         </div>
         <div class="field">
-          <label for="masqueEndpoint" data-i18n="masqueEndpointLabel">Endpoint Address (editable)</label>
-          <input id="masqueEndpoint" class="ltr" type="text" value="162.159.198.2" spellcheck="false">
+          <label for="masquePortPreset" data-i18n="masquePortLabel">MASQUE Port</label>
+          <select id="masquePortPreset">
+            <option value="443" selected data-i18n="masquePort443">443 (Default)</option>
+            <option value="random" data-i18n="masquePortRandom">Random verified ports (443, 8443, 4443, 8095, 500, 1701, 4500)</option>
+            <option value="8443">8443</option>
+            <option value="4443">4443</option>
+            <option value="8095">8095</option>
+            <option value="500">500</option>
+            <option value="1701">1701</option>
+            <option value="4500">4500</option>
+            <option value="custom" data-i18n="masquePortCustom">Custom port...</option>
+          </select>
+        </div>
+        <div id="masqueCustomEndpointsWrap" class="field full hidden">
+          <label for="masqueCustomEndpoints" data-i18n="masqueCustomEndpointsLabel">Custom Endpoints (comma or newline separated; optional :port)</label>
+          <textarea id="masqueCustomEndpoints" class="mono" placeholder="162.159.198.42&#10;162.159.198.77:8443&#10;masque1.bestcf.eu.cc:4443"></textarea>
+        </div>
+        <div id="masquePortWrap" class="field hidden">
+          <label for="masquePort" data-i18n="masquePortCustomLabel">Custom MASQUE Port</label>
+          <input id="masquePort" type="number" min="1" max="65535" value="443">
+        </div>
+        <div class="field full">
+          <div class="row">
+            <button id="btnShuffleEndpoints" class="btn" type="button" data-i18n="btnShuffleEndpoints">Shuffle Endpoints</button>
+            <span id="endpointPreview" class="badge ltr">162.159.198.x:443</span>
+          </div>
         </div>
         <div class="field">
-          <label for="masquePort" data-i18n="masquePortLabel">MASQUE Port</label>
-          <input id="masquePort" type="number" min="1" max="65535" value="443">
+          <label for="variantsPerLoc" data-i18n="variantsLabel">Profiles per Windscribe Location (Mobile)</label>
+          <select id="variantsPerLoc">
+            <option value="1" selected data-i18n="variants1">1 profile per location</option>
+            <option value="2" data-i18n="variants2">2 profiles (diverse endpoints)</option>
+            <option value="3" data-i18n="variants3">3 profiles (diverse endpoints)</option>
+            <option value="5" data-i18n="variants5">5 profiles (diverse endpoints)</option>
+            <option value="8" data-i18n="variants8">8 profiles (diverse endpoints)</option>
+          </select>
         </div>
         <div class="field">
           <label for="mode" data-i18n="modeLabel">MASQUE Transport (ALPN)</label>
@@ -483,8 +516,25 @@
           <p class="hint" data-i18n="modeHint">If h2 is slow and UDP works on your network, try h3.</p>
         </div>
         <div class="field">
-          <label for="sni" data-i18n="sniLabel">TLS SNI</label>
-          <input id="sni" class="ltr" type="text" value="consumer-masque.cloudflareclient.com" spellcheck="false">
+          <label for="sniPreset" data-i18n="sniPresetLabel">TLS SNI Preset</label>
+          <select id="sniPreset">
+            <option value="tgju.org" selected data-i18n="sniTgju">tgju.org (Recommended for Iran DPI)</option>
+            <option value="www.speedtest.net">www.speedtest.net</option>
+            <option value="cdn.jsdelivr.net">cdn.jsdelivr.net</option>
+            <option value="repo.steampowered.com">repo.steampowered.com</option>
+            <option value="store.steampowered.com">store.steampowered.com</option>
+            <option value="www.apple.com">www.apple.com</option>
+            <option value="www.microsoft.com">www.microsoft.com</option>
+            <option value="speed.cloudflare.com">speed.cloudflare.com</option>
+            <option value="cdnjs.cloudflare.com">cdnjs.cloudflare.com</option>
+            <option value="www.cloudflare.com">www.cloudflare.com</option>
+            <option value="consumer-masque.cloudflareclient.com">consumer-masque.cloudflareclient.com</option>
+            <option value="custom" data-i18n="sniCustom">Custom SNI...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="sni" data-i18n="sniLabel">TLS SNI (editable)</label>
+          <input id="sni" class="ltr" type="text" value="tgju.org" spellcheck="false">
         </div>
         <div class="field">
           <label for="innerMtu" data-i18n="innerMtuLabel">Inner WireGuard MTU</label>
@@ -495,8 +545,12 @@
           <label for="dns" data-i18n="dnsLabel">DNS (comma-separated)</label>
           <input id="dns" class="ltr" type="text" value="1.1.1.1" spellcheck="false">
         </div>
-        <div class="field">
+        <div class="field full">
           <label data-i18n="antiFilterGroupLabel">Routing &amp; Anti-Censorship</label>
+          <label class="check-row">
+            <input id="rotateSni" type="checkbox" checked>
+            <span data-i18n="optRotateSni">Rotate SNI across multiple profiles</span>
+          </label>
           <label class="check-row">
             <input id="finalmask" type="checkbox">
             <span data-i18n="optFinalmask">Enable Fragment (h2) / Noise (h3)</span>

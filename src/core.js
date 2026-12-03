@@ -6,6 +6,29 @@ export const DEFAULT_MASQUE_ENDPOINTS = [
 
 export const DEFAULT_SNI = "consumer-masque.cloudflareclient.com";
 
+export const MASQUE_PORTS = [443, 8443, 4443, 8095, 500, 1701, 4500];
+
+export const MASQUE_SNI_PRESETS = [
+  "tgju.org",
+  "www.speedtest.net",
+  "cdn.jsdelivr.net",
+  "repo.steampowered.com",
+  "store.steampowered.com",
+  "www.apple.com",
+  "www.microsoft.com",
+  "speed.cloudflare.com",
+  "cdnjs.cloudflare.com",
+  "www.cloudflare.com",
+  "consumer-masque.cloudflareclient.com"
+];
+
+export const BACKUP_MASQUE_ENDPOINTS = [
+  "masque1.bestcf.eu.cc",
+  "masque2.bestcf.eu.cc",
+  "masque3.bestcf.eu.cc",
+  "masque4.bestcf.eu.cc"
+];
+
 export const DEFAULT_WARP_ENDPOINT_PUBKEY =
   "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIaU7MToJm9NKp8YfGxR6r+/h4mcG7SxI8tsW8OR1A5tv/zCzVbCRRh2t87/kxnP6lAy0lkr7qYwu+ox+k3dr6w==";
 
@@ -408,7 +431,7 @@ export function buildXrayConfig({ warp, ws, opts = {} }) {
   const { dns, routing } = buildDnsAndRouting(opts, ws.dns || []);
 
   return {
-    remarks: `WS ${ws.name} via WARP`,
+    remarks: opts.remarks || `WS ${ws.name} via WARP`,
     log: { loglevel: "warning" },
     inbounds: defaultInbounds(),
     dns,
@@ -422,11 +445,139 @@ export function buildXrayConfig({ warp, ws, opts = {} }) {
   };
 }
 
+export function parseCustomEndpoints(rawText) {
+  const parts = String(rawText || "")
+    .split(/[\r\n,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const out = [];
+  for (const item of parts) {
+    if (item.startsWith("[")) {
+      const { host, port } = splitHostPort(item);
+      out.push({ server: host, port });
+    } else if (isIpv6(item)) {
+      out.push({ server: item.replace(/^\[|\]$/g, ""), port: null });
+    } else if (/:\d+$/.test(item)) {
+      const { host, port } = splitHostPort(item);
+      out.push({ server: host, port });
+    } else {
+      out.push({ server: item, port: null });
+    }
+  }
+  return out;
+}
+
+export function generateMasqueEndpoints({
+  preset = "rnd4",
+  count = 1,
+  portMode = "443",
+  customText = "",
+  rng = Math.random
+} = {}) {
+  const total = Math.max(1, Number(count) || 1);
+  const randInt = (a, b) => a + Math.floor(rng() * (b - a + 1));
+  const randHex = () => randInt(0, 65535).toString(16);
+
+  const pickPort = (() => {
+    if (String(portMode) === "random") {
+      const pool = MASQUE_PORTS.slice();
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      let idx = 0;
+      return () => pool[idx++ % pool.length];
+    }
+    const fixed = Number(portMode) || 443;
+    return () => fixed;
+  })();
+
+  const used = new Set();
+  const nextRndV4 = () => {
+    for (let g = 0; g < 500; g++) {
+      const ip = `162.159.198.${randInt(1, 254)}`;
+      if (!used.has(ip) || used.size >= 254) {
+        used.add(ip);
+        return ip;
+      }
+    }
+    return `162.159.198.${randInt(1, 254)}`;
+  };
+  const nextRndV6 = () => {
+    for (let g = 0; g < 500; g++) {
+      const ip = `2606:4700:103:0:${randHex()}:${randHex()}:${randHex()}:${randHex()}`;
+      if (!used.has(ip)) {
+        used.add(ip);
+        return ip;
+      }
+    }
+    return `2606:4700:103:0:${randHex()}:${randHex()}:${randHex()}:${randHex()}`;
+  };
+
+  let rawEntries = [];
+  if (preset === "rnd4") {
+    for (let i = 0; i < total; i++) rawEntries.push({ server: nextRndV4(), port: null });
+  } else if (preset === "rnd6") {
+    for (let i = 0; i < total; i++) rawEntries.push({ server: nextRndV6(), port: null });
+  } else if (preset === "rnd") {
+    for (let i = 0; i < total; i++) {
+      rawEntries.push({ server: i % 2 === 0 ? nextRndV4() : nextRndV6(), port: null });
+    }
+  } else if (preset === "official4") {
+    const list = ["162.159.198.2", "162.159.199.2"];
+    for (let i = 0; i < total; i++) rawEntries.push({ server: list[i % list.length], port: null });
+  } else if (preset === "official6") {
+    const list = ["2606:4700:103::2", "2606:4700:104::2"];
+    for (let i = 0; i < total; i++) rawEntries.push({ server: list[i % list.length], port: null });
+  } else if (preset === "backup") {
+    const list = ["162.159.198.2", ...BACKUP_MASQUE_ENDPOINTS.slice(0, 2), "2606:4700:103::2", ...BACKUP_MASQUE_ENDPOINTS.slice(2)];
+    for (let i = 0; i < total; i++) rawEntries.push({ server: list[i % list.length], port: null });
+  } else if (preset === "custom") {
+    const parsed = parseCustomEndpoints(customText);
+    const list = parsed.length ? parsed : [{ server: "162.159.198.2", port: null }];
+    for (let i = 0; i < total; i++) rawEntries.push({ ...list[i % list.length] });
+  } else {
+    for (let i = 0; i < total; i++) rawEntries.push({ server: nextRndV4(), port: null });
+  }
+
+  return rawEntries.map((item) => ({
+    server: item.server,
+    port: item.port || pickPort()
+  }));
+}
+
 export function buildMobileList(warp, wsList, opts = {}) {
   if (!Array.isArray(wsList) || wsList.length === 0) {
     throw new Error("At least one Windscribe config is required.");
   }
-  return wsList.map((ws) => buildXrayConfig({ warp, ws, opts }));
+
+  const variants = Math.max(1, Math.min(10, Number(opts.variantsPerLocation) || 1));
+  const endpoints = Array.isArray(opts.endpointList) && opts.endpointList.length > 0 ? opts.endpointList : null;
+  const primarySni = String(opts.sni || DEFAULT_SNI).trim() || DEFAULT_SNI;
+  const sniRest = MASQUE_SNI_PRESETS.filter((s) => s !== primarySni && !/cloudflareclient\.com$/.test(s));
+
+  const out = [];
+  let idx = 0;
+  for (const ws of wsList) {
+    for (let v = 0; v < variants; v++) {
+      const ep = endpoints ? endpoints[idx % endpoints.length] : null;
+      const itemOpts = { ...opts };
+      if (ep) {
+        itemOpts.masqueEndpoint = ep.server;
+        itemOpts.masquePort = ep.port;
+      }
+      if (opts.rotateSni && idx > 0 && sniRest.length > 0) {
+        itemOpts.sni = sniRest[(idx - 1) % sniRest.length];
+      }
+      if (ep && (variants > 1 || opts.labelEndpoints)) {
+        itemOpts.remarks = `WS ${ws.name} · ${ep.server}:${ep.port}`;
+      }
+      out.push(buildXrayConfig({ warp, ws, opts: itemOpts }));
+      idx++;
+    }
+  }
+  return out;
 }
 
 export function buildDesktop(warp, ws, opts = {}) {

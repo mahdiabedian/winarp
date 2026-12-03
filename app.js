@@ -1,6 +1,7 @@
 import {
   buildDesktop,
   buildMobileList,
+  generateMasqueEndpoints,
   isIpAddress,
   parseWarpKey,
   parseWarpPoolEntry,
@@ -31,6 +32,7 @@ const state = {
   warpSourceRaw: "",
   poolCache: null,
   poolUsed: new Set(),
+  endpointList: [],
   wsList: [],
   tab: "mobile", // "mobile" | "desktop"
   desktopIndex: 0
@@ -75,6 +77,7 @@ function applyLang(lang) {
   }
 
   syncApiPresetUi();
+  renderEndpointPreview();
   renderWsList();
 }
 
@@ -112,12 +115,48 @@ async function resolveEndpoint(host) {
   return "";
 }
 
+function getPortMode() {
+  const preset = $("masquePortPreset").value;
+  return preset === "custom" ? String(Number($("masquePort").value) || 443) : preset;
+}
+
+function renderEndpointPreview() {
+  const list = state.endpointList || [];
+  const shown = list
+    .slice(0, 3)
+    .map((e) => (e.server.includes(":") ? `[${e.server}]:${e.port}` : `${e.server}:${e.port}`))
+    .join(", ");
+  const extra = list.length > 3 ? ` (+${list.length - 3})` : "";
+  $("endpointPreview").textContent = tr("endpointPreviewLabel", { list: (shown || "-") + extra });
+}
+
+function regenEndpoints() {
+  const variants = Number($("variantsPerLoc").value) || 1;
+  const count = Math.max(1, state.wsList.length) * variants;
+  state.endpointList = generateMasqueEndpoints({
+    preset: $("masqueEndpointPreset").value,
+    count,
+    portMode: getPortMode(),
+    customText: $("masqueCustomEndpoints").value
+  });
+  renderEndpointPreview();
+}
+
 function getOpts() {
+  const portPreset = $("masquePortPreset").value;
+  const customPort = Number($("masquePort").value);
+  const masquePort =
+    portPreset === "custom" ? customPort : portPreset === "random" ? 443 : Number(portPreset) || 443;
+
   return {
-    masqueEndpoint: $("masqueEndpoint").value.trim() || "162.159.198.2",
-    masquePort: Number($("masquePort").value) || 443,
+    masqueEndpoint: state.endpointList[0]?.server || "162.159.198.2",
+    masquePort,
     mode: $("mode").value,
-    sni: $("sni").value.trim() || "consumer-masque.cloudflareclient.com",
+    sni: $("sni").value.trim() || "tgju.org",
+    rotateSni: $("rotateSni").checked,
+    variantsPerLocation: Number($("variantsPerLoc").value) || 1,
+    endpointList: state.endpointList,
+    labelEndpoints: $("masqueEndpointPreset").value !== "custom" || state.endpointList.length > 1,
     innerMtu: Number($("innerMtu").value) || 1200,
     dns: $("dns").value.trim() || "1.1.1.1",
     finalmask: $("finalmask").checked,
@@ -133,6 +172,12 @@ function updateOutput() {
   const dlBtn = $("btnDownload");
   const outEl = $("outputText");
 
+  const variants = Number($("variantsPerLoc").value) || 1;
+  const needed = Math.max(1, state.wsList.length) * variants;
+  if (state.endpointList.length !== needed) {
+    regenEndpoints();
+  }
+
   if (!state.warp || state.wsList.length === 0) {
     outEl.value = "";
     copyBtn.disabled = true;
@@ -142,7 +187,7 @@ function updateOutput() {
   }
 
   const opts = getOpts();
-  if (opts.masquePort < 1 || opts.masquePort > 65535) {
+  if ($("masquePortPreset").value === "custom" && (opts.masquePort < 1 || opts.masquePort > 65535)) {
     outEl.value = "";
     copyBtn.disabled = true;
     dlBtn.disabled = true;
@@ -161,7 +206,12 @@ function updateOutput() {
     let data;
     if (state.tab === "desktop") {
       const idx = Math.min(state.desktopIndex, state.wsList.length - 1);
-      data = buildDesktop(state.warp, state.wsList[idx], opts);
+      const ep = state.endpointList[0] || { server: opts.masqueEndpoint, port: opts.masquePort };
+      data = buildDesktop(state.warp, state.wsList[idx], {
+        ...opts,
+        masqueEndpoint: ep.server,
+        masquePort: ep.port
+      });
     } else {
       data = buildMobileList(state.warp, state.wsList, opts);
     }
@@ -180,7 +230,7 @@ function updateOutput() {
     } else {
       const msg =
         state.tab === "mobile"
-          ? tr("outReadyMobile", { count: state.wsList.length })
+          ? tr("outReadyMobile", { count: data.length })
           : tr("outReadyDesktop", {
               name: state.wsList[Math.min(state.desktopIndex, state.wsList.length - 1)].name
             });
@@ -574,24 +624,59 @@ $("btnAddWsPaste").addEventListener("click", async () => {
 });
 
 $("masqueEndpointPreset").addEventListener("change", () => {
-  const val = $("masqueEndpointPreset").value;
+  const isCustom = $("masqueEndpointPreset").value === "custom";
+  $("masqueCustomEndpointsWrap").classList.toggle("hidden", !isCustom);
+  regenEndpoints();
+  updateOutput();
+});
+
+$("masqueCustomEndpoints").addEventListener("input", () => {
+  regenEndpoints();
+  updateOutput();
+});
+
+$("masquePortPreset").addEventListener("change", () => {
+  const isCustom = $("masquePortPreset").value === "custom";
+  $("masquePortWrap").classList.toggle("hidden", !isCustom);
+  regenEndpoints();
+  updateOutput();
+});
+
+$("masquePort").addEventListener("input", () => {
+  regenEndpoints();
+  updateOutput();
+});
+
+$("variantsPerLoc").addEventListener("change", () => {
+  regenEndpoints();
+  updateOutput();
+});
+
+$("btnShuffleEndpoints").addEventListener("click", () => {
+  regenEndpoints();
+  updateOutput();
+});
+
+$("sniPreset").addEventListener("change", () => {
+  const val = $("sniPreset").value;
   if (val !== "custom") {
-    $("masqueEndpoint").value = val;
+    $("sni").value = val;
     updateOutput();
+  } else {
+    $("sni").focus();
   }
 });
 
-$("masqueEndpoint").addEventListener("input", () => {
-  const val = $("masqueEndpoint").value.trim();
-  const opt = Array.from($("masqueEndpointPreset").options).find((o) => o.value === val);
-  $("masqueEndpointPreset").value = opt ? val : "custom";
+$("sni").addEventListener("input", () => {
+  const val = $("sni").value.trim();
+  const opt = Array.from($("sniPreset").options).find((o) => o.value !== "custom" && o.value === val);
+  $("sniPreset").value = opt ? val : "custom";
   updateOutput();
 });
 
 [
-  "masquePort",
   "mode",
-  "sni",
+  "rotateSni",
   "innerMtu",
   "dns",
   "finalmask",
@@ -651,4 +736,5 @@ $("btnDownload").addEventListener("click", () => {
   URL.revokeObjectURL(url);
 });
 
+regenEndpoints();
 applyLang(state.lang);

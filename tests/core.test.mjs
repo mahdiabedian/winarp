@@ -1,11 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  BACKUP_MASQUE_ENDPOINTS,
   DEFAULT_WARP_ENDPOINT_PUBKEY,
+  MASQUE_PORTS,
   buildDesktop,
   buildMasqueOnlyConfig,
   buildMobileList,
   buildXrayConfig,
+  generateMasqueEndpoints,
+  parseCustomEndpoints,
   parseWarpKey,
   parseWarpPoolEntry,
   parseWindscribeConf
@@ -228,4 +232,77 @@ test("i18n dictionaries have matching keys and interpolation works", () => {
   assert.deepEqual(enKeys, faKeys);
   assert.equal(t("en", "outReadyMobile", { count: 3 }), "Ready (3 profile(s)).");
   assert.equal(t("fa", "outReadyMobile", { count: 3 }), "خروجی آماده است (3 پروفایل).");
+});
+
+test("generateMasqueEndpoints generates diverse IPv4, IPv6, backup, custom, and random ports", () => {
+  const v4 = generateMasqueEndpoints({ preset: "rnd4", count: 5, portMode: "random" });
+  assert.equal(v4.length, 5);
+  assert.equal(new Set(v4.map((x) => x.server)).size, 5);
+  v4.forEach((x) => {
+    assert.match(x.server, /^162\.159\.198\.(\d+)$/);
+    assert.ok(MASQUE_PORTS.includes(x.port));
+  });
+
+  const v6 = generateMasqueEndpoints({ preset: "rnd6", count: 3, portMode: "8443" });
+  assert.equal(v6.length, 3);
+  v6.forEach((x) => {
+    assert.match(x.server, /^2606:4700:103:0:/);
+    assert.equal(x.port, 8443);
+  });
+
+  const mix = generateMasqueEndpoints({ preset: "rnd", count: 4, portMode: "443" });
+  assert.match(mix[0].server, /^162\.159\.198\./);
+  assert.match(mix[1].server, /^2606:4700:103:0:/);
+
+  const bk = generateMasqueEndpoints({ preset: "backup", count: 4, portMode: "443" });
+  assert.ok(bk.some((x) => BACKUP_MASQUE_ENDPOINTS.includes(x.server)));
+
+  const parsedCustom = parseCustomEndpoints("162.159.198.50:8443\n[2606:4700:103::2]:4443, 162.159.198.99");
+  assert.deepEqual(parsedCustom, [
+    { server: "162.159.198.50", port: 8443 },
+    { server: "2606:4700:103::2", port: 4443 },
+    { server: "162.159.198.99", port: null }
+  ]);
+
+  const customEps = generateMasqueEndpoints({
+    preset: "custom",
+    count: 3,
+    portMode: "8095",
+    customText: "162.159.198.50:8443, 162.159.198.99"
+  });
+  assert.deepEqual(customEps, [
+    { server: "162.159.198.50", port: 8443 },
+    { server: "162.159.198.99", port: 8095 },
+    { server: "162.159.198.50", port: 8443 }
+  ]);
+});
+
+test("buildMobileList expands variantsPerLocation with distinct endpoints, ports, SNIs, and remarks", () => {
+  const warp = parseWarpKey(SAMPLE_WARP);
+  const ws = parseWindscribeConf(
+    "[Interface]\nPrivateKey=p\n[Peer]\nPublicKey=k\nEndpoint=203.0.113.1:443",
+    "DE.conf"
+  );
+  const endpointList = [
+    { server: "162.159.198.11", port: 443 },
+    { server: "162.159.198.22", port: 8443 },
+    { server: "162.159.198.33", port: 8095 }
+  ];
+  const list = buildMobileList(warp, [ws], {
+    variantsPerLocation: 3,
+    endpointList,
+    rotateSni: true,
+    sni: "tgju.org"
+  });
+  assert.equal(list.length, 3);
+  assert.equal(list[0].outbounds[1].settings.address, "162.159.198.11");
+  assert.equal(list[0].outbounds[1].settings.port, 443);
+  assert.equal(list[0].outbounds[1].streamSettings.tlsSettings.serverName, "tgju.org");
+  assert.equal(list[0].remarks, "WS DE · 162.159.198.11:443");
+
+  assert.equal(list[1].outbounds[1].settings.address, "162.159.198.22");
+  assert.equal(list[1].outbounds[1].settings.port, 8443);
+  assert.notEqual(list[1].outbounds[1].streamSettings.tlsSettings.serverName, "tgju.org");
+  assert.equal(list[2].outbounds[1].settings.address, "162.159.198.33");
+  assert.equal(list[2].outbounds[1].settings.port, 8095);
 });
