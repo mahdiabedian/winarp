@@ -675,7 +675,8 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
     "10.0.0.0/8",
     "192.168.0.0/16",
     "169.254.0.0/16",
-    "255.255.255.255/32"
+    "255.255.255.255/32",
+    "::1/128"
   ];
   const masqueCidr = isIpAddress(ep.server)
     ? ensureCidr(ep.server.replace(/^\[|\]$/g, ""), ep.server.includes(":") ? 128 : 32)
@@ -741,7 +742,15 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
       rules,
       final: "proxy",
       default_domain_resolver: "dns-local"
-    }
+    },
+    services: [
+      {
+        type: "api",
+        listen: "127.0.0.1",
+        listen_port: 0,
+        secret: ""
+      }
+    ]
   };
 }
 
@@ -768,6 +777,35 @@ export function buildThroneLinks(warp, wsList, opts = {}) {
 
 export function buildThroneConfig(warp, wsList, opts = {}) {
   return buildThroneLinks(warp, wsList, opts).join("\n");
+}
+
+/** Clean outbounds-only Xray JSON array for Throne Desktop (imports natively as Custom Xray Config). */
+export function buildThroneXrayConfig(warp, wsList, opts = {}) {
+  if (!warp) throw new Error("WARP key is not set.");
+  const profiles = expandChainedProfiles(wsList, opts);
+  const seenNames = new Set();
+
+  return profiles.map(({ ws, ep, sni }) => ({
+    remarks: makeUniqueTag(`WS ${ws.name} · ${formatHostPort(ep.server, ep.port)}`, seenNames),
+    log: { loglevel: "warning" },
+    outbounds: [
+      buildWireguardProxyOutbound({
+        ws,
+        innerMtu: opts.innerMtu,
+        dialerProxy: "warp"
+      }),
+      buildMasqueOutbound(
+        warp,
+        {
+          ...opts,
+          masqueEndpoint: ep.server,
+          masquePort: ep.port,
+          sni
+        },
+        "warp"
+      )
+    ]
+  }));
 }
 
 export function buildHiddifyConfig(warp, wsList, opts = {}) {

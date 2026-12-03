@@ -8,6 +8,7 @@ import {
   buildMasqueOnlyConfig,
   buildMobileList,
   buildThroneConfig,
+  buildThroneXrayConfig,
   generateMasqueEndpoints,
   isIpAddress,
   parseWarpKey,
@@ -33,7 +34,7 @@ Options:
   --no-iran-direct               Disable Iran direct rules/DNS
   --no-block-quic                Disable UDP/443 block rule
   --no-v6                        Disable IPv6 WARP tunnel address
-  --format <name>                xray-mobile (default)|xray-desktop|throne|hiddify
+  --format <name>                xray-mobile (default)|xray-desktop|throne-pc|throne|hiddify
   --desktop                      Alias for --format xray-desktop
   --masque-only                  Output MASQUE-only smoke test config (no Windscribe)
   --no-resolve                   Do not resolve Windscribe endpoint hostname via system DNS
@@ -172,6 +173,8 @@ if (masqueOnly) {
   applyPreset(format === "xray-desktop" ? 1 : wsList.length * variants);
   if (format === "xray-desktop") {
     result = buildDesktop(warp, wsList[0], opts);
+  } else if (format === "throne-pc") {
+    result = buildThroneXrayConfig(warp, wsList, opts);
   } else if (format === "throne") {
     result = buildThroneConfig(warp, wsList, opts);
   } else if (format === "hiddify") {

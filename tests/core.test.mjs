@@ -10,6 +10,7 @@ import {
   buildMobileList,
   buildThroneConfig,
   buildThroneLinks,
+  buildThroneXrayConfig,
   buildXrayConfig,
   generateMasqueEndpoints,
   parseCustomEndpoints,
@@ -344,9 +345,11 @@ test("buildThroneLinks emits throne://add/<base64url> fullconfig links for Andro
   assert.equal(cfg0.inbounds[0].type, "tun");
   assert.equal(cfg0.inbounds[0].interface_name, undefined);
   assert.ok(cfg0.inbounds[0].route_exclude_address.includes("162.159.198.42/32"));
+  assert.ok(cfg0.inbounds[0].route_exclude_address.includes("::1/128"));
   assert.ok(!cfg0.inbounds[0].route_exclude_address.includes("172.16.0.0/12"));
   assert.equal(cfg0.route.auto_detect_interface, true);
   assert.ok(cfg0.route.rules.some((r) => r.outbound === "direct" && r.ip_cidr?.includes("162.159.198.42/32")));
+  assert.deepEqual(cfg0.services, [{ type: "api", listen: "127.0.0.1", listen_port: 0, secret: "" }]);
   assert.ok(Array.isArray(cfg0.outbounds));
   assert.equal(cfg0.endpoints.length, 2);
   assert.equal(cfg0.endpoints[0].type, "masque");
@@ -418,4 +421,44 @@ test("buildHiddifyConfig hides MASQUE outbounds with §hide§ and detours WireGu
   assert.equal(cfg.endpoints[0].type, "wireguard");
   assert.equal(cfg.endpoints[0].detour, "warp-0 §hide§");
   assert.equal(cfg.endpoints[1].detour, "warp-1 §hide§");
+});
+
+test("buildThroneXrayConfig emits clean outbounds-only Xray array for Throne Desktop", () => {
+  const warp = parseWarpKey(SAMPLE_WARP);
+  const ws = parseWindscribeConf(
+    "[Interface]\nPrivateKey=priv==\nAddress=10.5.5.5/32\n[Peer]\nPublicKey=pub==\nEndpoint=198.51.100.10:443",
+    "FR.conf"
+  );
+
+  const list = buildThroneXrayConfig(warp, [ws], {
+    variantsPerLocation: 2,
+    endpointList: [
+      { server: "162.159.198.11", port: 443 },
+      { server: "162.159.198.22", port: 8443 }
+    ],
+    rotateSni: true,
+    sni: "tgju.org",
+    innerMtu: 1180
+  });
+
+  assert.equal(list.length, 2);
+  assert.equal(list[0].remarks, "WS FR · 162.159.198.11:443");
+  assert.equal(list[0].inbounds, undefined);
+  assert.equal(list[0].dns, undefined);
+  assert.equal(list[0].routing, undefined);
+  assert.equal(list[0].outbounds.length, 2);
+  assert.equal(list[0].outbounds[0].protocol, "wireguard");
+  assert.equal(list[0].outbounds[0].tag, "proxy");
+  assert.equal(list[0].outbounds[0].settings.mtu, 1180);
+  assert.equal(list[0].outbounds[0].streamSettings.sockopt.dialerProxy, "warp");
+  assert.equal(list[0].outbounds[1].protocol, "masque");
+  assert.equal(list[0].outbounds[1].tag, "warp");
+  assert.equal(list[0].outbounds[1].settings.address, "162.159.198.11");
+  assert.equal(list[0].outbounds[1].settings.port, 443);
+  assert.equal(list[0].outbounds[1].streamSettings.tlsSettings.serverName, "tgju.org");
+
+  assert.equal(list[1].remarks, "WS FR · 162.159.198.22:8443");
+  assert.equal(list[1].outbounds[1].settings.address, "162.159.198.22");
+  assert.equal(list[1].outbounds[1].settings.port, 8443);
+  assert.notEqual(list[1].outbounds[1].streamSettings.tlsSettings.serverName, "tgju.org");
 });

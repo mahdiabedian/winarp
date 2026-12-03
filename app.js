@@ -3,13 +3,14 @@ import {
   buildHiddifyConfig,
   buildMobileList,
   buildThroneLinks,
+  buildThroneXrayConfig,
   generateMasqueEndpoints,
   isIpAddress,
   parseWarpKey,
   parseWarpPoolEntry,
   parseWindscribeConf
-} from "./src/core.js";
-import { t } from "./src/i18n.js";
+} from "./src/core.js?v=20261203d";
+import { t } from "./src/i18n.js?v=20261203d";
 
 const STORAGE_API_KEY = "winarp_api_url";
 const STORAGE_PRESET_KEY = "winarp_api_preset";
@@ -217,6 +218,10 @@ function updateOutput() {
         masquePort: ep.port
       });
       outStr = JSON.stringify(data, null, 2);
+    } else if (state.tab === "thronePc") {
+      const data = buildThroneXrayConfig(state.warp, state.wsList, opts);
+      outStr = JSON.stringify(data, null, 2);
+      profileCount = data.length;
     } else if (state.tab === "throne") {
       const links = buildThroneLinks(state.warp, state.wsList, opts);
       outStr = links.join("\n");
@@ -707,6 +712,7 @@ $("sni").addEventListener("input", () => {
 const TAB_META = {
   mobile: { btn: "tabMobile", note: "noteMobile", file: "winarp-xray-mobile.json", mime: "application/json;charset=utf-8" },
   desktop: { btn: "tabDesktop", note: "noteDesktop", file: "winarp-xray-desktop.json", mime: "application/json;charset=utf-8" },
+  thronePc: { btn: "tabThronePc", note: "noteThronePc", file: "winarp-throne-pc.json", mime: "application/json;charset=utf-8" },
   throne: { btn: "tabThrone", note: "noteThrone", file: "winarp-throne.txt", mime: "text/plain;charset=utf-8" },
   hiddify: { btn: "tabHiddify", note: "noteHiddify", file: "winarp-hiddify.json", mime: "application/json;charset=utf-8" }
 };
