@@ -7,6 +7,7 @@ export const STRINGS = {
 
     card1Title: '1. WARP MASQUE Key <small>Outer circumvention layer</small>',
     apiPresetLabel: "Registration API Preset",
+    apiPresetPool: "Auto-Rotate Third-Party Pool (#1–#4)",
     apiPresetCustom: "Personal Worker URL (Recommended)",
     apiPresetThirdParty1: "Third-party #1 (shared / rate-limited)",
     apiPresetThirdParty2: "Third-party #2 (shared / rate-limited)",
@@ -14,10 +15,13 @@ export const STRINGS = {
     apiPresetThirdParty4: "Third-party #4 (shared / rate-limited)",
     apiUrlLabel: "Registration API URL",
     apiUrlPlaceholder: "https://winarp-warp.yourname.workers.dev/",
+    apiUrlPoolPlaceholder: "Auto-rotating #1–#4 (select Personal Worker above for custom URL)",
     apiUrlHint:
       'Browsers cannot reach Cloudflare directly due to CORS. Deploy <code>worker/worker.js</code> to your free Cloudflare account, or use manual JSON import below.',
     btnRegister: "Register New WARP Key",
     btnRegisterBusy: "Registering WARP account...",
+    btnImportPool: "Pick Ready Key (Public Pool)",
+    btnImportPoolBusy: "Fetching from pool...",
     btnUploadWarp: "Upload JSON (usque)",
     btnToggleWarpPaste: "Paste JSON Manually",
     warpJsonLabel: "WARP Key JSON (usque, Worker, or Masque-Generator output)",
@@ -25,14 +29,19 @@ export const STRINGS = {
     warpStatusIdle: "No WARP key loaded yet.",
     warpStatusLoaded: "WARP key loaded ({source}).",
     warpStatusSending: "Sending registration request...",
+    warpStatusTryingPool: "Trying API {step}/{total} ({host})...",
+    warpStatusPoolAllFailed:
+      'Shared registration APIs are temporarily rate-limited by Cloudflare (HTTP 500/1015). Click "Pick Ready Key (Public Pool)" or deploy your own Worker.',
     warpStatusMissingUrl: "Enter a Registration Worker URL or choose one of the presets.",
     warpStatusRateLimit: "Cloudflare rate limit: {msg}",
     warpStatusRegError: "WARP registration failed: {msg}",
     warpStatusInvalidResp: "Server returned invalid JSON (HTTP {status}): {snippet}",
     warpStatusParseErr: "Error: {msg}",
     warpStatusFileErr: "Failed to read {name}: {msg}",
+    warpStatusPoolErr: "Failed to load public pool: {msg}",
     warpSourceOnline: "online registration",
     warpSourcePaste: "pasted JSON",
+    warpSourcePool: "public pool #{num}/{total} — shared outer key",
 
     card2Title: '2. Windscribe Pro Configs <small>Inner layer &amp; final exit IP</small>',
     wsIntroHint:
@@ -102,6 +111,7 @@ export const STRINGS = {
 
     card1Title: '۱. کلید WARP MASQUE <small>لایه بیرونی برای عبور از فیلترینگ</small>',
     apiPresetLabel: "انتخاب سرور ثبت‌نام (Registration API)",
+    apiPresetPool: "چرخش خودکار سرویس‌های شخص ثالث (#1 تا #4)",
     apiPresetCustom: "آدرس Worker شخصی (پیشنهادی)",
     apiPresetThirdParty1: "سرویس شخص ثالث #1 (اشتراکی / محدودیت درخواست)",
     apiPresetThirdParty2: "سرویس شخص ثالث #2 (اشتراکی / محدودیت درخواست)",
@@ -109,10 +119,13 @@ export const STRINGS = {
     apiPresetThirdParty4: "سرویس شخص ثالث #4 (اشتراکی / محدودیت درخواست)",
     apiUrlLabel: "Registration API URL",
     apiUrlPlaceholder: "https://winarp-warp.yourname.workers.dev/",
+    apiUrlPoolPlaceholder: "چرخش خودکار بین سرورهای ۱ تا ۴ (برای آدرس شخصی گزینه بالا را تغییر دهید)",
     apiUrlHint:
       'مرورگر به دلیل CORS مستقیم به Cloudflare وصل نمی‌شود. فایل <code>worker/worker.js</code> را روی حساب رایگان خودتان دیپلوی کنید یا از روش دستی زیر استفاده کنید.',
     btnRegister: "ثبت حساب جدید WARP",
     btnRegisterBusy: "در حال ثبت حساب WARP...",
+    btnImportPool: "دریافت کلید آماده (مخزن عمومی)",
+    btnImportPoolBusy: "در حال دریافت کلید آماده...",
     btnUploadWarp: "آپلود فایل JSON (usque)",
     btnToggleWarpPaste: "وارد کردن دستی JSON",
     warpJsonLabel: "متن JSON کلید WARP (خروجی usque، Worker یا Masque-Generator)",
@@ -120,14 +133,19 @@ export const STRINGS = {
     warpStatusIdle: "هنوز کلید WARP بارگذاری نشده است.",
     warpStatusLoaded: "کلید WARP با موفقیت بارگذاری شد ({source}).",
     warpStatusSending: "در حال ارسال درخواست ثبت‌نام...",
+    warpStatusTryingPool: "در حال تلاش از سرور {step}/{total} ({host})...",
+    warpStatusPoolAllFailed:
+      'سرورهای ثبت‌نام اشتراکی موقتاً توسط Cloudflare محدود شده‌اند (خطای 500/1015). روی «دریافت کلید آماده (مخزن عمومی)» کلیک کنید یا Worker شخصی بسازید.',
     warpStatusMissingUrl: "لطفاً آدرس Worker ثبت‌نام را وارد کنید یا یکی از سرویس‌های پیش‌فرض را انتخاب نمایید.",
     warpStatusRateLimit: "محدودیت درخواست Cloudflare (Rate Limit): {msg}",
     warpStatusRegError: "خطا در ثبت حساب WARP: {msg}",
     warpStatusInvalidResp: "پاسخ سرور JSON معتبر نبود (HTTP {status}): {snippet}",
     warpStatusParseErr: "خطا: {msg}",
     warpStatusFileErr: "خطا در خواندن فایل {name}: {msg}",
+    warpStatusPoolErr: "خطا در دریافت مخزن عمومی: {msg}",
     warpSourceOnline: "ثبت‌نام آنلاین",
     warpSourcePaste: "ورودی متنی",
+    warpSourcePool: "مخزن عمومی #{num}/{total} — کلید بیرونی اشتراکی",
 
     card2Title: '۲. کانفیگ‌های Windscribe Pro <small>لایه داخلی و IP خروجی نهایی</small>',
     wsIntroHint:

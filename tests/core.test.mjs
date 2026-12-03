@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_WARP_ENDPOINT_PUBKEY,
   buildDesktop,
   buildMasqueOnlyConfig,
   buildMobileList,
   buildXrayConfig,
   parseWarpKey,
+  parseWarpPoolEntry,
   parseWindscribeConf
 } from "../src/core.js";
 import { extractSec1FromPkcs8 } from "../src/warp-register.js";
@@ -40,7 +42,27 @@ test("parseWarpKey rejects missing required fields or failure responses", () => 
   assert.throws(() => parseWarpKey(""), /empty/);
   assert.throws(() => parseWarpKey("{bad"), /Invalid WARP key JSON/);
   assert.throws(() => parseWarpKey({ success: false, message: "rate limited" }), /rate limited/);
+  assert.throws(() => parseWarpKey({ error: "1015 rate limit" }), /1015 rate limit/);
   assert.throws(() => parseWarpKey({ private_key: "a", ipv4: "172.16.0.2" }), /endpoint_pub_key/);
+});
+
+test("parseWarpPoolEntry parses /api/list entries with fallback endpoint public key", () => {
+  const entry = {
+    id: "pool-id-1",
+    private_key_raw: "MHcCAQEEIHkBcR8Mu+vN",
+    address: "172.16.0.2/32,2606:4700:110:8acc::1/128",
+    endpoint: "162.159.198.2:443"
+  };
+  const parsed = parseWarpPoolEntry(entry);
+  assert.equal(parsed.priv, "MHcCAQEEIHkBcR8Mu+vN");
+  assert.equal(parsed.pub, DEFAULT_WARP_ENDPOINT_PUBKEY);
+  assert.equal(parsed.v4, "172.16.0.2");
+  assert.equal(parsed.v6, "2606:4700:110:8acc::1");
+  assert.equal(parsed.endpointV4, "162.159.198.2");
+  assert.equal(parsed.id, "pool-id-1");
+
+  assert.throws(() => parseWarpPoolEntry({ address: "172.16.0.2/32" }), /private_key/);
+  assert.throws(() => parseWarpPoolEntry({ private_key_raw: "abc", address: "2606::1/128" }), /IPv4/);
 });
 
 test("parseWindscribeConf handles CRLF, PresharedKey, multiple addresses, and filename", () => {

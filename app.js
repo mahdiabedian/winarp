@@ -3,12 +3,23 @@ import {
   buildMobileList,
   isIpAddress,
   parseWarpKey,
+  parseWarpPoolEntry,
   parseWindscribeConf
 } from "./src/core.js";
 import { t } from "./src/i18n.js";
 
 const STORAGE_API_KEY = "winarp_api_url";
+const STORAGE_PRESET_KEY = "winarp_api_preset";
+const STORAGE_POOL_IDX_KEY = "winarp_pool_idx";
 const STORAGE_LANG_KEY = "winarp_lang";
+
+const POOL_APIS = [
+  "https://masque.configwireguard.workers.dev/",
+  "https://masque.configwireguard2.workers.dev/",
+  "https://masque.configwireguard3.workers.dev/",
+  "https://masque.configwireguard4.workers.dev/"
+];
+const PUBLIC_LIST_URL = "https://masque.configwireguard1.workers.dev/api/list";
 
 const $ = (id) => document.getElementById(id);
 
@@ -16,7 +27,10 @@ const state = {
   lang: localStorage.getItem(STORAGE_LANG_KEY) === "fa" ? "fa" : "en",
   warp: null,
   warpSourceKey: "",
+  warpSourceVars: {},
   warpSourceRaw: "",
+  poolCache: null,
+  poolUsed: new Set(),
   wsList: [],
   tab: "mobile", // "mobile" | "desktop"
   desktopIndex: 0
@@ -52,12 +66,15 @@ function applyLang(lang) {
   });
 
   if (state.warp) {
-    const srcLabel = state.warpSourceKey ? tr(state.warpSourceKey) : state.warpSourceRaw;
+    const srcLabel = state.warpSourceKey
+      ? tr(state.warpSourceKey, state.warpSourceVars)
+      : state.warpSourceRaw;
     setStatus("warpStatus", tr("warpStatusLoaded", { source: srcLabel }), "ok");
   } else {
     setStatus("warpStatus", tr("warpStatusIdle"));
   }
 
+  syncApiPresetUi();
   renderWsList();
 }
 
@@ -189,13 +206,14 @@ function renderWarpMeta() {
   box.classList.add("show");
 }
 
-function applyWarpData(input, sourceKey, sourceRaw = "") {
+function applyWarpData(input, sourceKey, sourceRaw = "", sourceVars = {}) {
   const parsed = parseWarpKey(input);
   state.warp = parsed;
   state.warpSourceKey = sourceKey;
+  state.warpSourceVars = sourceVars;
   state.warpSourceRaw = sourceRaw;
   renderWarpMeta();
-  const srcLabel = sourceKey ? tr(sourceKey) : sourceRaw;
+  const srcLabel = sourceKey ? tr(sourceKey, sourceVars) : sourceRaw;
   setStatus("warpStatus", tr("warpStatusLoaded", { source: srcLabel }), "ok");
   updateOutput();
 }
@@ -312,12 +330,33 @@ async function addWindscribeConf(text, filename) {
   }
 }
 
-// Init saved API URL & language
+function syncApiPresetUi() {
+  const preset = $("apiPreset").value;
+  const urlInput = $("apiUrl");
+  if (preset === "pool") {
+    urlInput.disabled = true;
+    urlInput.value = "";
+    urlInput.placeholder = tr("apiUrlPoolPlaceholder");
+  } else if (preset === "custom") {
+    urlInput.disabled = false;
+    urlInput.value = localStorage.getItem(STORAGE_API_KEY) || "";
+    urlInput.placeholder = tr("apiUrlPlaceholder");
+  } else {
+    urlInput.disabled = false;
+    urlInput.value = preset;
+    urlInput.placeholder = tr("apiUrlPlaceholder");
+  }
+}
+
+const savedPreset = localStorage.getItem(STORAGE_PRESET_KEY);
 const savedApiUrl = localStorage.getItem(STORAGE_API_KEY) || "";
-$("apiUrl").value = savedApiUrl;
-if (savedApiUrl) {
+if (savedPreset && Array.from($("apiPreset").options).some((o) => o.value === savedPreset)) {
+  $("apiPreset").value = savedPreset;
+} else if (savedApiUrl) {
   const presetOpt = Array.from($("apiPreset").options).find((o) => o.value === savedApiUrl);
-  if (presetOpt) $("apiPreset").value = savedApiUrl;
+  $("apiPreset").value = presetOpt ? savedApiUrl : "custom";
+} else {
+  $("apiPreset").value = "pool";
 }
 
 $("btnLang").addEventListener("click", () => {
@@ -326,58 +365,157 @@ $("btnLang").addEventListener("click", () => {
 
 $("apiPreset").addEventListener("change", () => {
   const val = $("apiPreset").value;
-  if (val !== "custom") {
-    $("apiUrl").value = val;
+  localStorage.setItem(STORAGE_PRESET_KEY, val);
+  if (val !== "pool" && val !== "custom") {
     localStorage.setItem(STORAGE_API_KEY, val);
   }
+  syncApiPresetUi();
+  if (val === "custom") $("apiUrl").focus();
 });
 
 $("apiUrl").addEventListener("input", () => {
   const val = $("apiUrl").value.trim();
   localStorage.setItem(STORAGE_API_KEY, val);
-  const presetOpt = Array.from($("apiPreset").options).find((o) => o.value === val);
-  $("apiPreset").value = presetOpt ? val : "custom";
+  const presetOpt = Array.from($("apiPreset").options).find(
+    (o) => o.value !== "pool" && o.value !== "custom" && o.value === val
+  );
+  const nextPreset = presetOpt ? val : "custom";
+  $("apiPreset").value = nextPreset;
+  localStorage.setItem(STORAGE_PRESET_KEY, nextPreset);
 });
 
-$("btnRegister").addEventListener("click", async () => {
-  const url = $("apiUrl").value.trim();
-  if (!url) {
-    setStatus("warpStatus", tr("warpStatusMissingUrl"), "err");
-    return;
-  }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+async function fetchSingleApi(url) {
+  const res = await fetch(url, {
+    method: "GET",
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(30000)
+  });
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (_) {
+    throw new Error(
+      tr("warpStatusInvalidResp", { status: res.status, snippet: text.trim().slice(0, 120) })
+    );
+  }
+  if (!res.ok || data?.success === false || (data?.error && !data?.private_key)) {
+    const msg = data?.message || data?.error || `HTTP ${res.status}`;
+    const isRl =
+      res.status === 429 ||
+      /1015|rate/i.test(text) ||
+      (res.status === 500 && /reg|cloudflare/i.test(msg));
+    throw new Error(isRl ? tr("warpStatusRateLimit", { msg }) : msg);
+  }
+  return data;
+}
+
+$("btnRegister").addEventListener("click", async () => {
+  const preset = $("apiPreset").value;
   const btn = $("btnRegister");
   btn.disabled = true;
   btn.textContent = tr("btnRegisterBusy");
-  setStatus("warpStatus", tr("warpStatusSending"));
 
   try {
-    const res = await fetch(url, {
-      method: "GET",
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(30000)
-    });
-    const text = await res.text();
-    let data;
-    try {
-      data = JSON.parse(text);
-    } catch (_) {
-      throw new Error(
-        tr("warpStatusInvalidResp", { status: res.status, snippet: text.trim().slice(0, 120) })
-      );
+    if (preset === "pool") {
+      const start =
+        (parseInt(localStorage.getItem(STORAGE_POOL_IDX_KEY) || "0", 10) || 0) % POOL_APIS.length;
+      for (let step = 0; step < POOL_APIS.length; step++) {
+        const idx = (start + step) % POOL_APIS.length;
+        const apiUrl = POOL_APIS[idx];
+        const host = new URL(apiUrl).host;
+        setStatus(
+          "warpStatus",
+          tr("warpStatusTryingPool", { step: step + 1, total: POOL_APIS.length, host })
+        );
+        if (step > 0) await sleep(1000);
+        try {
+          const data = await fetchSingleApi(apiUrl);
+          localStorage.setItem(STORAGE_POOL_IDX_KEY, String((idx + 1) % POOL_APIS.length));
+          applyWarpData(data, "warpSourceOnline");
+          return;
+        } catch (_) {
+          // try next worker in pool
+        }
+      }
+      setStatus("warpStatus", tr("warpStatusPoolAllFailed"), "err");
+      return;
     }
-    if (!res.ok || data?.success === false) {
-      const msg = data?.message || `HTTP ${res.status}`;
-      const isRl = res.status === 429 || /1015|rate/i.test(msg);
-      throw new Error(isRl ? tr("warpStatusRateLimit", { msg }) : msg);
+
+    const url = $("apiUrl").value.trim();
+    if (!url) {
+      setStatus("warpStatus", tr("warpStatusMissingUrl"), "err");
+      return;
     }
+    setStatus("warpStatus", tr("warpStatusSending"));
+    const data = await fetchSingleApi(url);
     applyWarpData(data, "warpSourceOnline");
   } catch (err) {
     setStatus("warpStatus", tr("warpStatusRegError", { msg: err.message }), "err");
   } finally {
     btn.disabled = false;
     btn.textContent = tr("btnRegister");
+  }
+});
+
+$("btnImportPool").addEventListener("click", async () => {
+  const btn = $("btnImportPool");
+  btn.disabled = true;
+  btn.textContent = tr("btnImportPoolBusy");
+
+  try {
+    if (!state.poolCache) {
+      const res = await fetch(PUBLIC_LIST_URL, {
+        method: "GET",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(30000)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const d = await res.json();
+      const arr = Array.isArray(d) ? d : d?.keys;
+      const seen = new Set();
+      state.poolCache = (arr || []).filter((x) => {
+        if (!x || !(x.private_key_raw || x.private_key) || !x.address) return false;
+        const id = x.id || x.private_key_raw || x.private_key;
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      if (!state.poolCache.length) {
+        state.poolCache = null;
+        throw new Error("Pool list is empty.");
+      }
+    }
+
+    let free = state.poolCache.map((_, i) => i).filter((i) => !state.poolUsed.has(i));
+    if (!free.length) {
+      state.poolUsed.clear();
+      free = state.poolCache.map((_, i) => i);
+    }
+    const idx = free[Math.floor(Math.random() * free.length)];
+    state.poolUsed.add(idx);
+
+    const parsed = parseWarpPoolEntry(state.poolCache[idx]);
+    state.warp = parsed;
+    state.warpSourceKey = "warpSourcePool";
+    state.warpSourceVars = { num: idx + 1, total: state.poolCache.length };
+    state.warpSourceRaw = "";
+    renderWarpMeta();
+    setStatus(
+      "warpStatus",
+      tr("warpStatusLoaded", { source: tr("warpSourcePool", state.warpSourceVars) }),
+      "ok"
+    );
+    updateOutput();
+  } catch (err) {
+    setStatus("warpStatus", tr("warpStatusPoolErr", { msg: err.message }), "err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = tr("btnImportPool");
   }
 });
 

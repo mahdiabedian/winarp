@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111114'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='700' font-size='16' fill='%23e4e4e7'%3EW%3C/text%3E%3C/svg%3E">
   <title>WinARP | Windscribe over WARP MASQUE Config Generator for Xray</title>
   <style>
     :root {
@@ -378,6 +379,7 @@
         <div class="field">
           <label for="apiPreset" data-i18n="apiPresetLabel">Registration API Preset</label>
           <select id="apiPreset">
+            <option value="pool" selected data-i18n="apiPresetPool">Auto-Rotate Third-Party Pool (#1–#4)</option>
             <option value="custom" data-i18n="apiPresetCustom">Personal Worker URL (Recommended)</option>
             <option value="https://masque.configwireguard.workers.dev/" data-i18n="apiPresetThirdParty1">Third-party #1 (shared / rate-limited)</option>
             <option value="https://masque.configwireguard2.workers.dev/" data-i18n="apiPresetThirdParty2">Third-party #2 (shared / rate-limited)</option>
@@ -393,6 +395,7 @@
         <div class="field full">
           <div class="row">
             <button id="btnRegister" class="btn primary" type="button" data-i18n="btnRegister">Register New WARP Key</button>
+            <button id="btnImportPool" class="btn" type="button" data-i18n="btnImportPool">Pick Ready Key (Public Pool)</button>
             <label class="btn file-label">
               <span data-i18n="btnUploadWarp">Upload JSON (usque)</span>
               <input id="warpFile" type="file" accept=".json,application/json">

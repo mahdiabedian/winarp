@@ -6,6 +6,9 @@ export const DEFAULT_MASQUE_ENDPOINTS = [
 
 export const DEFAULT_SNI = "consumer-masque.cloudflareclient.com";
 
+export const DEFAULT_WARP_ENDPOINT_PUBKEY =
+  "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIaU7MToJm9NKp8YfGxR6r+/h4mcG7SxI8tsW8OR1A5tv/zCzVbCRRh2t87/kxnP6lAy0lkr7qYwu+ox+k3dr6w==";
+
 export function pemBody(pem) {
   return String(pem || "")
     .replace(/-----[^-]+-----/g, "")
@@ -93,8 +96,8 @@ export function parseWarpKey(input) {
     ? rawObj.content
     : rawObj;
 
-  if (cfg.success === false) {
-    throw new Error(cfg.message || "API returned an error.");
+  if (cfg.success === false || (cfg.error && !cfg.private_key)) {
+    throw new Error(cfg.message || cfg.error || "API returned an error.");
   }
 
   const missing = ["private_key", "endpoint_pub_key", "ipv4"].filter((k) => !cfg[k] || !String(cfg[k]).trim());
@@ -110,6 +113,35 @@ export function parseWarpKey(input) {
     endpointV4: cfg.endpoint_v4 ? String(cfg.endpoint_v4).trim() : "",
     endpointV6: cfg.endpoint_v6 ? String(cfg.endpoint_v6).trim() : "",
     id: cfg.id ? String(cfg.id).trim() : ""
+  };
+}
+
+export function parseWarpPoolEntry(entry, fallbackPub = DEFAULT_WARP_ENDPOINT_PUBKEY) {
+  if (!entry || typeof entry !== "object") {
+    throw new Error("Pool entry must be an object.");
+  }
+  const priv = pemBody(entry.private_key_raw || entry.private_key || "");
+  if (!priv) throw new Error("Pool entry missing private_key.");
+
+  const addrs = String(entry.address || "")
+    .split(",")
+    .map((s) => s.trim().replace(/\/\d+$/, ""))
+    .filter(Boolean);
+  const v4 = addrs.find((a) => !a.includes(":")) || "";
+  const v6 = addrs.find((a) => a.includes(":")) || "";
+  if (!v4) throw new Error("Pool entry missing IPv4 address.");
+
+  const pub = pemBody(entry.endpoint_pub_key || entry.endpoint_public_key || fallbackPub);
+  if (!pub) throw new Error("Pool entry missing endpoint public key.");
+
+  return {
+    priv,
+    pub,
+    v4,
+    v6,
+    endpointV4: entry.endpoint ? String(entry.endpoint).replace(/:\d+$/, "") : "",
+    endpointV6: "",
+    id: entry.id ? String(entry.id).trim() : ""
   };
 }
 
