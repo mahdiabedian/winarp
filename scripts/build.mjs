@@ -4,7 +4,7 @@ import path from "node:path";
 import dns from "node:dns/promises";
 import {
   buildDesktop,
-  buildHiddifyConfig,
+  buildHiddifyText,
   buildMasqueOnlyConfig,
   buildMobileList,
   buildThroneConfig,
@@ -178,7 +178,7 @@ if (masqueOnly) {
   } else if (format === "throne") {
     result = buildThroneConfig(warp, wsList, opts);
   } else if (format === "hiddify") {
-    result = buildHiddifyConfig(warp, wsList, opts);
+    result = buildHiddifyText(warp, wsList, opts);
   } else if (format === "xray-mobile") {
     result = buildMobileList(warp, wsList, opts);
   } else {

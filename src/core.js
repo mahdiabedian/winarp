@@ -597,7 +597,7 @@ function makeUniqueTag(base, seen) {
   return tag;
 }
 
-function buildSingboxWgEndpoint({ tag, ws, detour, innerMtu }) {
+function buildSingboxWgEndpoint({ tag, ws, detour, innerMtu, keepalive = 25 }) {
   const rawAddrs = ws.address && ws.address.length > 0 ? ws.address : ["10.0.0.2/32"];
   const address = rawAddrs.map((a) => (a.includes(":") ? ensureCidr(a, 128) : ensureCidr(a, 32)));
   const innerHost = (ws.resolvedIp || ws.host || "").trim().replace(/^\[|\]$/g, "");
@@ -606,9 +606,9 @@ function buildSingboxWgEndpoint({ tag, ws, detour, innerMtu }) {
     address: innerHost,
     port: Number(ws.port),
     public_key: ws.publicKey,
-    allowed_ips: ws.allowedIPs && ws.allowedIPs.length > 0 ? ws.allowedIPs : ["0.0.0.0/0", "::/0"],
-    persistent_keepalive_interval: 25
+    allowed_ips: ws.allowedIPs && ws.allowedIPs.length > 0 ? ws.allowedIPs : ["0.0.0.0/0", "::/0"]
   };
+  if (Number(keepalive) > 0) peer.persistent_keepalive_interval = Number(keepalive);
   if (ws.presharedKey) peer.pre_shared_key = ws.presharedKey;
 
   return {
@@ -854,7 +854,8 @@ export function buildHiddifyConfig(warp, wsList, opts = {}) {
         tag: wgTag,
         ws,
         detour: warpTag,
-        innerMtu: opts.innerMtu
+        innerMtu: opts.innerMtu,
+        keepalive: 0
       })
     );
   }
@@ -864,6 +865,15 @@ export function buildHiddifyConfig(warp, wsList, opts = {}) {
     outbounds: [{ type: "direct", tag: "direct" }, ...masqueOutbounds],
     endpoints: wgEndpoints
   };
+}
+
+export function buildHiddifyText(warp, wsList, opts = {}) {
+  const cfg = buildHiddifyConfig(warp, wsList, opts);
+  const cleanSingle = String(wsList[0]?.name || "Windscribe")
+    .replace(/[\r\n]+/g, " ")
+    .trim();
+  const title = wsList.length === 1 ? `WinARP · ${cleanSingle || "Windscribe"}` : `WinARP · ${wsList.length} Locations`;
+  return `//profile-title: ${title}\n${JSON.stringify(cfg, null, 2)}`;
 }
 
 export function buildDesktop(warp, ws, opts = {}) {

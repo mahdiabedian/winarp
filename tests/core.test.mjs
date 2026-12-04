@@ -6,6 +6,7 @@ import {
   MASQUE_PORTS,
   buildDesktop,
   buildHiddifyConfig,
+  buildHiddifyText,
   buildMasqueOnlyConfig,
   buildMobileList,
   buildThroneConfig,
@@ -420,7 +421,20 @@ test("buildHiddifyConfig hides MASQUE outbounds with §hide§ and detours WireGu
   assert.equal(cfg.endpoints.length, 2);
   assert.equal(cfg.endpoints[0].type, "wireguard");
   assert.equal(cfg.endpoints[0].detour, "warp-0 §hide§");
+  assert.equal(cfg.endpoints[0].peers[0].persistent_keepalive_interval, undefined);
   assert.equal(cfg.endpoints[1].detour, "warp-1 §hide§");
+  assert.equal(cfg.endpoints[1].peers[0].persistent_keepalive_interval, undefined);
+
+  const text = buildHiddifyText(warp, [ws], {
+    mode: "h2",
+    masqueEndpoint: "162.159.198.42",
+    masquePort: 8443,
+    sni: "tgju.org"
+  });
+  const [firstLine, ...restLines] = text.split("\n");
+  assert.equal(firstLine, "//profile-title: WinARP · NL");
+  const parsed = JSON.parse(restLines.join("\n"));
+  assert.equal(parsed.endpoints[0].peers[0].persistent_keepalive_interval, undefined);
 });
 
 test("buildThroneXrayConfig emits clean outbounds-only Xray array for Throne Desktop", () => {

@@ -1,6 +1,6 @@
 import {
   buildDesktop,
-  buildHiddifyConfig,
+  buildHiddifyText,
   buildMobileList,
   buildThroneLinks,
   buildThroneXrayConfig,
@@ -9,8 +9,8 @@ import {
   parseWarpKey,
   parseWarpPoolEntry,
   parseWindscribeConf
-} from "./src/core.js?v=20261203d";
-import { t } from "./src/i18n.js?v=20261203d";
+} from "./src/core.js?v=20261204a";
+import { t } from "./src/i18n.js?v=20261204a";
 
 const STORAGE_API_KEY = "winarp_api_url";
 const STORAGE_PRESET_KEY = "winarp_api_preset";
@@ -227,9 +227,8 @@ function updateOutput() {
       outStr = links.join("\n");
       profileCount = links.length;
     } else if (state.tab === "hiddify") {
-      const data = buildHiddifyConfig(state.warp, state.wsList, opts);
-      outStr = JSON.stringify(data, null, 2);
-      profileCount = data.endpoints.length;
+      outStr = buildHiddifyText(state.warp, state.wsList, opts);
+      profileCount = state.wsList.length * Math.max(1, Number(opts.variantsPerLocation) || 1);
     } else {
       const data = buildMobileList(state.warp, state.wsList, opts);
       outStr = JSON.stringify(data, null, 2);
