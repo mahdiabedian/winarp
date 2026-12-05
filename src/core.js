@@ -654,6 +654,7 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
 
   const mode = opts.mode === "h3" ? "h3" : "h2";
   const includeV6 = opts.includeV6 !== false;
+  const iranDirect = opts.iranDirect !== false;
   const innerMtu = Number(opts.innerMtu || 1200);
 
   const warpAddress = [ensureCidr(warp.v4, 32)];
@@ -669,6 +670,20 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
           .map((s) => s.trim())
           .filter(Boolean);
   const firstPlainDns = dnsCandidates.find((d) => isIpAddress(d)) || "1.1.1.1";
+
+  const dnsConfig = {
+    servers: [
+      { tag: "dns-remote", type: "udp", server: firstPlainDns, detour: "proxy" },
+      { tag: "dns-local", type: "local" }
+    ],
+    final: "dns-remote"
+  };
+  if (iranDirect) {
+    dnsConfig.rules = [
+      { action: "route", domain_suffix: [".ir"], server: "dns-local" },
+      { action: "route", rule_set: ["geosite-ir"], server: "dns-local" }
+    ];
+  }
 
   const routeExcludeAddress = [
     "127.0.0.0/8",
@@ -693,16 +708,41 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
     rules.push({ action: "route", ip_cidr: [masqueCidr], outbound: "direct" });
   }
   rules.push({ action: "route", ip_is_private: true, outbound: "direct" });
+  if (iranDirect) {
+    rules.push({ action: "route", domain_suffix: [".ir"], outbound: "direct" });
+    rules.push({
+      action: "route",
+      rule_set: ["geosite-ir", "geoip-ir"],
+      outbound: "direct"
+    });
+  }
 
-  return {
+  const routeConfig = {
+    auto_detect_interface: true,
+    rules,
+    final: "proxy",
+    default_domain_resolver: "dns-local"
+  };
+  if (iranDirect) {
+    routeConfig.rule_set = [
+      {
+        type: "remote",
+        tag: "geosite-ir",
+        format: "binary",
+        url: "https://cdn.jsdelivr.net/gh/Chocolate4U/Iran-sing-box-rules@rule-set/geosite-ir.srs"
+      },
+      {
+        type: "remote",
+        tag: "geoip-ir",
+        format: "binary",
+        url: "https://cdn.jsdelivr.net/gh/Chocolate4U/Iran-sing-box-rules@rule-set/geoip-ir.srs"
+      }
+    ];
+  }
+
+  const config = {
     log: { level: "info" },
-    dns: {
-      servers: [
-        { tag: "dns-remote", type: "udp", server: firstPlainDns, detour: "proxy" },
-        { tag: "dns-local", type: "local" }
-      ],
-      final: "dns-remote"
-    },
+    dns: dnsConfig,
     inbounds: [
       {
         type: "tun",
@@ -737,21 +777,16 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
         innerMtu
       })
     ],
-    route: {
-      auto_detect_interface: true,
-      rules,
-      final: "proxy",
-      default_domain_resolver: "dns-local"
-    },
-    services: [
-      {
-        type: "api",
-        listen: "127.0.0.1",
-        listen_port: 0,
-        secret: ""
-      }
-    ]
+    route: routeConfig
   };
+  if (iranDirect) {
+    config.experimental = {
+      cache_file: {
+        enabled: true
+      }
+    };
+  }
+  return config;
 }
 
 export function buildThroneLinks(warp, wsList, opts = {}) {

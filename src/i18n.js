@@ -119,7 +119,7 @@ export const STRINGS = {
     noteThronePc:
       "Clean Xray JSON array for Throne Desktop (imports as Custom Xray Config; Throne manages TUN, DNS, routing, and stats natively). Paste via Ctrl+V or import as .json.",
     noteThrone:
-      "throne://add/... link(s) for Throne Android (sing-box Custom Config with MASQUE + WireGuard chain; also works on Desktop). Copy and import from clipboard or .txt file.",
+      "throne://add/... link(s) for Throne Android (sing-box Custom Config with MASQUE + WireGuard chain and embedded Iran direct routing when enabled). Copy and import from clipboard or .txt file.",
     noteHiddify: "sing-box JSON for Hiddify v5.5.5+ (DNS and routing rules are managed inside the Hiddify client).",
     btnCopy: "Copy Output",
     btnDownload: "Download",
@@ -255,7 +255,7 @@ export const STRINGS = {
     noteThronePc:
       "لیست تمیز Xray برای Throne دسکتاپ (به‌صورت Custom Xray Config ایمپورت می‌شود و خود Throne بخش‌های TUN، DNS، روتینگ و آمار را مدیریت می‌کند). کپی کرده و در Throne با Ctrl+V وارد کنید یا فایل .json را ایمپورت نمایید.",
     noteThrone:
-      "لینک(های) throne://add/... برای Throne اندروید (Custom Config مبتنی بر sing-box با زنجیرهٔ MASQUE + WireGuard؛ روی دسکتاپ هم قابل استفاده است). کپی کرده و از کلیپ‌بورد یا فایل .txt وارد کنید.",
+      "لینک(های) throne://add/... برای Throne اندروید (Custom Config مبتنی بر sing-box با زنجیرهٔ MASQUE + WireGuard و روتینگ مستقیم ایران در صورت فعال بودن گزینه بالا). کپی کرده و از کلیپ‌بورد یا فایل .txt وارد کنید.",
     noteHiddify: "کانفیگ sing-box برای Hiddify نسخهٔ v5.5.5 به بالا (تنظیمات DNS و مسیریابی داخل خود اپ Hiddify اعمال می‌شود).",
     btnCopy: "کپی خروجی",
     btnDownload: "دانلود فایل",

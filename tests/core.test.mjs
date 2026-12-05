@@ -350,7 +350,33 @@ test("buildThroneLinks emits throne://add/<base64url> fullconfig links for Andro
   assert.ok(!cfg0.inbounds[0].route_exclude_address.includes("172.16.0.0/12"));
   assert.equal(cfg0.route.auto_detect_interface, true);
   assert.ok(cfg0.route.rules.some((r) => r.outbound === "direct" && r.ip_cidr?.includes("162.159.198.42/32")));
-  assert.deepEqual(cfg0.services, [{ type: "api", listen: "127.0.0.1", listen_port: 0, secret: "" }]);
+  assert.equal(cfg0.services, undefined);
+  assert.ok(cfg0.dns.rules.some((r) => r.server === "dns-local" && r.domain_suffix?.includes(".ir")));
+  assert.ok(cfg0.dns.rules.some((r) => r.server === "dns-local" && r.rule_set?.includes("geosite-ir")));
+  assert.ok(cfg0.route.rules.some((r) => r.outbound === "direct" && r.domain_suffix?.includes(".ir")));
+  assert.ok(
+    cfg0.route.rules.some(
+      (r) =>
+        r.outbound === "direct" &&
+        r.rule_set?.includes("geosite-ir") &&
+        r.rule_set?.includes("geoip-ir")
+    )
+  );
+  assert.equal(cfg0.route.rule_set.length, 2);
+  assert.deepEqual(
+    cfg0.route.rule_set.map((rs) => ({
+      tag: rs.tag,
+      type: rs.type,
+      format: rs.format,
+      hasJsdelivr: rs.url.startsWith("https://cdn.jsdelivr.net/gh/Chocolate4U/Iran-sing-box-rules@rule-set/"),
+      hasDownloadDetour: rs.download_detour !== undefined
+    })),
+    [
+      { tag: "geosite-ir", type: "remote", format: "binary", hasJsdelivr: true, hasDownloadDetour: false },
+      { tag: "geoip-ir", type: "remote", format: "binary", hasJsdelivr: true, hasDownloadDetour: false }
+    ]
+  );
+  assert.deepEqual(cfg0.experimental, { cache_file: { enabled: true } });
   assert.ok(Array.isArray(cfg0.outbounds));
   assert.equal(cfg0.endpoints.length, 2);
   assert.equal(cfg0.endpoints[0].type, "masque");
@@ -375,12 +401,18 @@ test("buildThroneLinks emits throne://add/<base64url> fullconfig links for Andro
     ],
     rotateSni: true,
     sni: "tgju.org",
-    blockQuic: false
+    blockQuic: false,
+    iranDirect: false
   });
   const lines = multiText.split("\n");
   assert.equal(lines.length, 2);
   const cfgA = JSON.parse(decodeLink(lines[0]).config);
   const cfgB = JSON.parse(decodeLink(lines[1]).config);
+  assert.equal(cfgA.services, undefined);
+  assert.equal(cfgA.dns.rules, undefined);
+  assert.equal(cfgA.route.rule_set, undefined);
+  assert.equal(cfgA.experimental, undefined);
+  assert.ok(!cfgA.route.rules.some((r) => r.domain_suffix?.includes(".ir") || r.rule_set));
   assert.equal(cfgA.endpoints[0].http_version, 3);
   assert.notEqual(cfgA.endpoints[0].tls.server_name, cfgB.endpoints[0].tls.server_name);
   assert.ok(!cfgA.route.rules.some((r) => r.protocol === "quic"));

@@ -9,8 +9,8 @@ import {
   parseWarpKey,
   parseWarpPoolEntry,
   parseWindscribeConf
-} from "./src/core.js?v=20261204a";
-import { t } from "./src/i18n.js?v=20261204a";
+} from "./src/core.js?v=20261205a";
+import { t } from "./src/i18n.js?v=20261205a";
 
 const STORAGE_API_KEY = "winarp_api_url";
 const STORAGE_PRESET_KEY = "winarp_api_preset";
