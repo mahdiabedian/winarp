@@ -367,17 +367,22 @@
       </h1>
       <div class="hdr-actions">
         <span class="badge warn" data-i18n="hdrBadge">Xray v26+ / Throne / Hiddify</span>
-        <span class="badge ltr">v2.7</span>
+        <span class="badge ltr">v2.8</span>
         <button id="btnLang" class="lang-btn" type="button">فارسی</button>
       </div>
     </div>
   </header>
 
   <main>
-    <!-- Card 1: WARP Key -->
+    <!-- Card 1: Outer Layer (WARP MASQUE or VLESS) -->
     <section class="card">
-      <h2 data-i18n-html="card1Title">1. WARP MASQUE Key <small>Outer circumvention layer</small></h2>
-      <div class="grid2">
+      <h2 data-i18n-html="card1Title">1. Outer Circumvention Layer <small>WARP MASQUE or VLESS</small></h2>
+      <div class="tabs" role="tablist" style="margin-bottom: 14px;">
+        <button id="outerTabWarp" class="active" type="button" data-i18n="outerTabWarp">WARP MASQUE</button>
+        <button id="outerTabVless" type="button" data-i18n="outerTabVless">VLESS (vless://)</button>
+      </div>
+      <div id="warpPanel">
+        <div class="grid2">
         <div class="field">
           <label for="apiPreset" data-i18n="apiPresetLabel">Registration API Preset</label>
           <select id="apiPreset">
@@ -419,6 +424,27 @@
         <span>IPv4: <code id="metaV4">-</code></span>
         <span>IPv6: <code id="metaV6">-</code></span>
       </div>
+      </div>
+      <div id="vlessPanel" class="hidden">
+        <p class="hint" style="margin-bottom: 12px;" data-i18n-html="vlessIntroHint">
+          Paste a working <code>vless://</code> link (REALITY, XHTTP, WS, gRPC, or TCP) as the outer layer instead of WARP MASQUE. Windscribe WireGuard will tunnel through it so your final exit IP stays Windscribe Pro.
+        </p>
+        <div class="field" style="margin-bottom: 10px;">
+          <label for="vlessInput" data-i18n="vlessInputLabel">VLESS Share Link (vless://...)</label>
+          <textarea id="vlessInput" class="mono" placeholder="vless://uuid@host:443?security=reality&amp;type=tcp&amp;pbk=...#MyServer"></textarea>
+        </div>
+        <div class="row">
+          <button id="btnApplyVless" class="btn primary" type="button" data-i18n="btnApplyVless">Apply VLESS Link</button>
+          <button id="btnClearVless" class="btn" type="button" data-i18n="btnClearVless">Clear</button>
+        </div>
+        <div id="vlessStatus" class="status" data-i18n="vlessStatusIdle">No VLESS link loaded yet.</div>
+        <div id="vlessMeta" class="kv-box">
+          <span>Server: <code id="vlessMetaHost">-</code></span>
+          <span>Transport: <code id="vlessMetaType">-</code></span>
+          <span>Security: <code id="vlessMetaSec">-</code></span>
+          <span>Name: <code id="vlessMetaName">-</code></span>
+        </div>
+      </div>
     </section>
 
     <!-- Card 2: Windscribe -->
@@ -459,7 +485,7 @@
     <section class="card">
       <h2 data-i18n-html="card3Title">3. Chain &amp; Xray Options <small>MASQUE + WireGuard</small></h2>
       <div class="grid2">
-        <div class="field">
+        <div class="field" data-masque-only="1">
           <label for="masqueEndpointPreset" data-i18n="masqueEndpointPresetLabel">Cloudflare MASQUE Endpoint Pool</label>
           <select id="masqueEndpointPreset">
             <option value="rnd4" selected data-i18n="masqueEpRnd4">Random Range | 162.159.198.0/24 (IPv4, Recommended)</option>
@@ -472,11 +498,11 @@
             <option value="custom" data-i18n="masqueEpCustom">Custom IP(s) / Domain(s)...</option>
           </select>
         </div>
-        <div class="field">
+        <div class="field" data-masque-only="1">
           <label for="masquePortPreset" data-i18n="masquePortLabel">MASQUE Port</label>
           <select id="masquePortPreset">
             <option value="443" selected data-i18n="masquePort443">443 (Default)</option>
-            <option value="random" data-i18n="masquePortRandom">Random verified ports (443, 8443, 4443, 8095, 500, 1701, 4500)</option>
+            <option value="random" data-i18n="masquePortRandom">Random verified ports (443, 8095, 1701, 500, 4500)</option>
             <option value="8443">8443</option>
             <option value="4443">4443</option>
             <option value="8095">8095</option>
@@ -486,21 +512,21 @@
             <option value="custom" data-i18n="masquePortCustom">Custom port...</option>
           </select>
         </div>
-        <div id="masqueCustomEndpointsWrap" class="field full hidden">
+        <div id="masqueCustomEndpointsWrap" class="field full hidden" data-masque-only="1">
           <label for="masqueCustomEndpoints" data-i18n="masqueCustomEndpointsLabel">Custom Endpoints (comma or newline separated; optional :port)</label>
           <textarea id="masqueCustomEndpoints" class="mono" placeholder="162.159.198.42&#10;162.159.198.77:8443&#10;masque1.bestcf.eu.cc:4443"></textarea>
         </div>
-        <div id="masquePortWrap" class="field hidden">
+        <div id="masquePortWrap" class="field hidden" data-masque-only="1">
           <label for="masquePort" data-i18n="masquePortCustomLabel">Custom MASQUE Port</label>
           <input id="masquePort" type="number" min="1" max="65535" value="443">
         </div>
-        <div class="field full">
+        <div class="field full" data-masque-only="1">
           <div class="row">
             <button id="btnShuffleEndpoints" class="btn" type="button" data-i18n="btnShuffleEndpoints">Shuffle Endpoints</button>
             <span id="endpointPreview" class="badge ltr">162.159.198.x:443</span>
           </div>
         </div>
-        <div class="field">
+        <div class="field" data-masque-only="1">
           <label for="variantsPerLoc" data-i18n="variantsLabel">Profiles per Windscribe Location (Mobile)</label>
           <select id="variantsPerLoc">
             <option value="1" selected data-i18n="variants1">1 profile per location</option>
@@ -510,7 +536,7 @@
             <option value="8" data-i18n="variants8">8 profiles (diverse endpoints)</option>
           </select>
         </div>
-        <div class="field">
+        <div class="field" data-masque-only="1">
           <label for="mode" data-i18n="modeLabel">MASQUE Transport (ALPN)</label>
           <select id="mode">
             <option value="h2" selected data-i18n="modeH2">HTTP/2 over TLS/TCP (h2) — default, more reliable</option>
@@ -528,7 +554,7 @@
             <option value="none" data-i18n="fpNone">None (Go default)</option>
           </select>
         </div>
-        <div class="field">
+        <div class="field" data-masque-only="1">
           <label for="sniPreset" data-i18n="sniPresetLabel">TLS SNI Preset</label>
           <select id="sniPreset">
             <option value="tgju.org" selected data-i18n="sniTgju">tgju.org (Recommended for Iran DPI)</option>
@@ -545,7 +571,7 @@
             <option value="custom" data-i18n="sniCustom">Custom SNI...</option>
           </select>
         </div>
-        <div class="field">
+        <div class="field" data-masque-only="1">
           <label for="sni" data-i18n="sniLabel">TLS SNI (editable)</label>
           <input id="sni" class="ltr" type="text" value="tgju.org" spellcheck="false">
         </div>
@@ -560,12 +586,12 @@
         </div>
         <div class="field full">
           <label data-i18n="antiFilterGroupLabel">Routing &amp; Anti-Censorship</label>
-          <label class="check-row">
+          <label class="check-row" data-masque-only="1">
             <input id="rotateSni" type="checkbox" checked>
             <span data-i18n="optRotateSni">Rotate SNI across multiple profiles</span>
           </label>
           <label class="check-row">
-            <input id="finalmask" type="checkbox" checked>
+            <input id="finalmask" type="checkbox">
             <span data-i18n="optFinalmask">Enable Fragment (h2) / Noise (h3)</span>
           </label>
           <label class="check-row">
@@ -576,7 +602,7 @@
             <input id="blockQuic" type="checkbox" checked>
             <span data-i18n="optBlockQuic">Block outbound QUIC (UDP 443) for stability</span>
           </label>
-          <label class="check-row">
+          <label class="check-row" data-masque-only="1">
             <input id="includeV6" type="checkbox" checked>
             <span data-i18n="optIncludeV6">Include WARP IPv6 tunnel address (if present)</span>
           </label>
@@ -616,6 +642,6 @@
     </section>
   </main>
 
-  <script type="module" src="app.js?v=20261207a"></script>
+  <script type="module" src="app.js?v=20261207b"></script>
 </body>
 </html>

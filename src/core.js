@@ -6,7 +6,7 @@ export const DEFAULT_MASQUE_ENDPOINTS = [
 
 export const DEFAULT_SNI = "consumer-masque.cloudflareclient.com";
 
-export const MASQUE_PORTS = [443, 8443, 4443, 8095, 500, 1701, 4500];
+export const MASQUE_PORTS = [443, 8095, 1701, 500, 4500];
 
 export const MASQUE_SNI_PRESETS = [
   "tgju.org",
@@ -435,6 +435,288 @@ function buildWireguardProxyOutbound({ ws, innerMtu = 1200, dialerProxy = "warp"
   };
 }
 
+export function parseVlessLink(input) {
+  const lines = String(input || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const raw = lines.find((l) => /^vless:\/\//i.test(l));
+  if (!raw) throw new Error("No vless:// link found.");
+
+  let url;
+  try {
+    url = new URL(raw);
+  } catch (err) {
+    throw new Error(`Invalid VLESS URL: ${err.message}`);
+  }
+  if (url.protocol.toLowerCase() !== "vless:") {
+    throw new Error("Link must start with vless://.");
+  }
+
+  const uuid = decodeURIComponent(url.username || "").trim();
+  if (!uuid) throw new Error("VLESS link is missing UUID.");
+
+  const host = decodeURIComponent(url.hostname || "")
+    .trim()
+    .replace(/^\[|\]$/g, "");
+  if (!host) throw new Error("VLESS link is missing server host.");
+
+  const port = url.port ? Number(url.port) : 443;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Invalid VLESS port: ${url.port}`);
+  }
+
+  const qMap = new Map();
+  for (const [k, v] of url.searchParams.entries()) {
+    const lk = k.toLowerCase();
+    if (!qMap.has(lk)) qMap.set(lk, v);
+  }
+  const q = (name) => (qMap.get(name.toLowerCase()) || "").trim();
+
+  const rawType = (q("type") || "tcp").toLowerCase();
+  const type = rawType === "raw" ? "tcp" : rawType === "websocket" ? "ws" : rawType === "splithttp" ? "xhttp" : rawType;
+
+  const rawSec = (q("security") || "none").toLowerCase();
+  const security = rawSec === "tls" || rawSec === "reality" ? rawSec : "none";
+
+  const rawFlow = q("flow");
+  const flow = rawFlow.toLowerCase() === "none" ? "" : rawFlow;
+
+  const encryption = q("encryption") || "none";
+  const sni = q("sni") || q("serverName");
+  const fp = q("fp") || q("fingerprint");
+  const alpn = q("alpn")
+    ? q("alpn")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+  const allowInsecure = ["1", "true", "yes"].includes((q("allowInsecure") || q("insecure")).toLowerCase());
+
+  const pbk = q("pbk");
+  const sid = q("sid");
+  const spx = q("spx");
+  if (security === "reality" && !pbk) {
+    throw new Error("VLESS REALITY link is missing public key (pbk).");
+  }
+
+  const hostHeader = q("host");
+  const path = q("path");
+  const headerType = q("headerType");
+  const serviceName = q("serviceName");
+  const authority = q("authority");
+  const mode = q("mode");
+  const packetEncoding = q("packetEncoding");
+
+  let extra = null;
+  const rawExtra = q("extra");
+  if (rawExtra) {
+    try {
+      extra = JSON.parse(rawExtra);
+    } catch (err) {
+      throw new Error(`Invalid VLESS xhttp extra JSON: ${err.message}`);
+    }
+  }
+
+  const remark = url.hash ? decodeURIComponent(url.hash.slice(1)).trim() : "";
+
+  return {
+    uuid,
+    host,
+    port,
+    encryption,
+    flow,
+    type,
+    security,
+    sni,
+    fp,
+    alpn,
+    allowInsecure,
+    pbk,
+    sid,
+    spx,
+    hostHeader,
+    path,
+    headerType,
+    serviceName,
+    authority,
+    mode,
+    extra,
+    packetEncoding,
+    remark: remark || host
+  };
+}
+
+export function buildXrayVlessOutbound(vless, opts = {}, tag = "outer") {
+  const user = {
+    id: vless.uuid,
+    encryption: vless.encryption || "none"
+  };
+  if (vless.flow && vless.type === "tcp" && (vless.security === "tls" || vless.security === "reality")) {
+    user.flow = vless.flow;
+  }
+
+  const streamSettings = {
+    network: vless.type,
+    security: vless.security
+  };
+
+  if (vless.type === "tcp" && vless.headerType === "http") {
+    const headers = vless.hostHeader ? { Host: [vless.hostHeader] } : undefined;
+    streamSettings.tcpSettings = {
+      header: {
+        type: "http",
+        request: {
+          path: [vless.path || "/"],
+          ...(headers ? { headers } : {})
+        }
+      }
+    };
+  } else if (vless.type === "ws") {
+    streamSettings.wsSettings = {
+      path: vless.path || "/"
+    };
+    if (vless.hostHeader) streamSettings.wsSettings.host = vless.hostHeader;
+  } else if (vless.type === "httpupgrade") {
+    streamSettings.httpupgradeSettings = {
+      path: vless.path || "/"
+    };
+    if (vless.hostHeader) streamSettings.httpupgradeSettings.host = vless.hostHeader;
+  } else if (vless.type === "grpc") {
+    streamSettings.grpcSettings = {
+      serviceName: vless.serviceName || ""
+    };
+    if (vless.authority) streamSettings.grpcSettings.authority = vless.authority;
+    if (vless.mode === "multi") streamSettings.grpcSettings.multiMode = true;
+  } else if (vless.type === "xhttp") {
+    streamSettings.xhttpSettings = {
+      path: vless.path || "/",
+      mode: vless.mode || "auto"
+    };
+    if (vless.hostHeader) streamSettings.xhttpSettings.host = vless.hostHeader;
+    if (vless.extra) streamSettings.xhttpSettings.extra = vless.extra;
+  }
+
+  const fallbackFp = resolveFingerprint(opts.fingerprint);
+  if (vless.security === "tls") {
+    const fp = vless.fp || fallbackFp;
+    const tlsSettings = {
+      serverName: vless.sni || vless.hostHeader || vless.host
+    };
+    if (fp) tlsSettings.fingerprint = fp;
+    if (vless.alpn?.length) tlsSettings.alpn = vless.alpn;
+    if (vless.allowInsecure) tlsSettings.allowInsecure = true;
+    streamSettings.tlsSettings = tlsSettings;
+    if (opts.finalmask) {
+      streamSettings.finalmask = {
+        tcp: [
+          {
+            type: "fragment",
+            settings: {
+              packets: "tlshello",
+              lengths: ["10-30"],
+              delays: ["2-10"]
+            }
+          }
+        ]
+      };
+    }
+  } else if (vless.security === "reality") {
+    streamSettings.realitySettings = {
+      serverName: vless.sni || vless.host,
+      fingerprint: vless.fp || fallbackFp || "chrome",
+      publicKey: vless.pbk,
+      shortId: vless.sid || "",
+      spiderX: vless.spx || "/"
+    };
+  }
+
+  return {
+    tag,
+    protocol: "vless",
+    settings: {
+      vnext: [
+        {
+          address: vless.host,
+          port: Number(vless.port),
+          users: [user]
+        }
+      ]
+    },
+    streamSettings
+  };
+}
+
+export function buildSingboxVlessOutbound(vless, opts = {}, tag = "outer-0 §hide§") {
+  if (vless.type === "xhttp") {
+    throw new Error(
+      "Hiddify (sing-box) does not support VLESS xhttp transport. Use v2rayNG / Throne, or a tcp/ws/grpc/httpupgrade VLESS link."
+    );
+  }
+
+  const out = {
+    type: "vless",
+    tag,
+    server: vless.host,
+    server_port: Number(vless.port),
+    uuid: vless.uuid,
+    packet_encoding: vless.packetEncoding || "xudp"
+  };
+
+  if (vless.flow && vless.type === "tcp" && (vless.security === "tls" || vless.security === "reality")) {
+    out.flow = vless.flow === "xtls-rprx-vision-udp443" ? "xtls-rprx-vision" : vless.flow;
+  }
+
+  const fallbackFp = resolveFingerprint(opts.fingerprint);
+  if (vless.security === "tls" || vless.security === "reality") {
+    const tls = {
+      enabled: true,
+      server_name: vless.sni || (vless.security === "tls" ? vless.hostHeader : "") || vless.host
+    };
+    const fp = vless.fp || fallbackFp || (vless.security === "reality" ? "chrome" : "");
+    if (fp) {
+      tls.utls = { enabled: true, fingerprint: fp };
+    }
+    if (vless.security === "tls") {
+      if (vless.alpn?.length) tls.alpn = vless.alpn;
+      if (vless.allowInsecure) tls.insecure = true;
+      if (opts.finalmask) tls.fragment = true;
+    } else {
+      tls.reality = {
+        enabled: true,
+        public_key: vless.pbk,
+        short_id: vless.sid || ""
+      };
+    }
+    out.tls = tls;
+  }
+
+  if (vless.type === "ws") {
+    out.transport = {
+      type: "ws",
+      path: vless.path || "/"
+    };
+    if (vless.hostHeader) {
+      out.transport.headers = { Host: vless.hostHeader };
+    }
+  } else if (vless.type === "httpupgrade") {
+    out.transport = {
+      type: "httpupgrade",
+      path: vless.path || "/"
+    };
+    if (vless.hostHeader) {
+      out.transport.host = vless.hostHeader;
+    }
+  } else if (vless.type === "grpc") {
+    out.transport = {
+      type: "grpc",
+      service_name: vless.serviceName || ""
+    };
+  }
+
+  return out;
+}
+
 export function buildXrayConfig({ warp, ws, opts = {} }) {
   if (!warp) throw new Error("WARP key is not set.");
   if (!ws) throw new Error("Windscribe config is not set.");
@@ -461,6 +743,90 @@ export function buildXrayConfig({ warp, ws, opts = {} }) {
     ],
     routing
   };
+}
+
+export function buildVlessXrayConfig({ vless, ws, opts = {} }) {
+  if (!vless) throw new Error("VLESS link is not set.");
+  if (!ws) throw new Error("Windscribe config is not set.");
+
+  const wgOutbound = buildWireguardProxyOutbound({
+    ws,
+    innerMtu: opts.innerMtu,
+    dialerProxy: "outer"
+  });
+  const vlessOutbound = buildXrayVlessOutbound(vless, opts, "outer");
+  const { dns, routing } = buildDnsAndRouting(opts, ws.dns || []);
+
+  return {
+    remarks: opts.remarks || `WS ${ws.name} via VLESS`,
+    log: { loglevel: "warning" },
+    inbounds: defaultInbounds(),
+    dns,
+    outbounds: [
+      wgOutbound,
+      vlessOutbound,
+      { tag: "direct", protocol: "freedom" },
+      { tag: "block", protocol: "blackhole" }
+    ],
+    routing
+  };
+}
+
+export function buildVlessMobileList(vless, wsList, opts = {}) {
+  if (!vless) throw new Error("VLESS link is not set.");
+  if (!Array.isArray(wsList) || wsList.length === 0) {
+    throw new Error("At least one Windscribe config is required.");
+  }
+  const seenNames = new Set();
+  return wsList.map((ws) =>
+    buildVlessXrayConfig({
+      vless,
+      ws,
+      opts: {
+        ...opts,
+        remarks: makeUniqueTag(`WS ${ws.name} · ${vless.remark}`, seenNames)
+      }
+    })
+  );
+}
+
+export function buildVlessDesktop(vless, ws, opts = {}) {
+  return buildVlessXrayConfig({ vless, ws, opts });
+}
+
+export function buildVlessThroneXrayConfig(vless, wsList, opts = {}) {
+  if (!vless) throw new Error("VLESS link is not set.");
+  if (!Array.isArray(wsList) || wsList.length === 0) {
+    throw new Error("At least one Windscribe config is required.");
+  }
+  const seenNames = new Set();
+  return wsList.map((ws) => ({
+    remarks: makeUniqueTag(`WS ${ws.name} · ${vless.remark}`, seenNames),
+    log: { loglevel: "warning" },
+    outbounds: [
+      buildWireguardProxyOutbound({
+        ws,
+        innerMtu: opts.innerMtu,
+        dialerProxy: "outer"
+      }),
+      buildXrayVlessOutbound(vless, opts, "outer")
+    ]
+  }));
+}
+
+export function buildVlessThroneLinks(vless, wsList, opts = {}) {
+  return buildVlessThroneXrayConfig(vless, wsList, opts).map((cfg) => {
+    const payload = {
+      name: cfg.remarks,
+      type: "custom",
+      subtype: "xrayfullconfig",
+      config: JSON.stringify({
+        log: cfg.log,
+        outbounds: cfg.outbounds
+      })
+    };
+    return `throne://add/${utf8ToBase64Url(JSON.stringify(payload))}`;
+  });
 }
 
 export function parseCustomEndpoints(rawText) {
@@ -931,13 +1297,48 @@ export function buildHiddifyConfig(warp, wsList, opts = {}) {
   };
 }
 
-export function buildHiddifyText(warp, wsList, opts = {}) {
-  const cfg = buildHiddifyConfig(warp, wsList, opts);
+function formatHiddifyProfileTitle(wsList) {
   const cleanSingle = String(wsList[0]?.name || "Windscribe")
     .replace(/[\r\n]+/g, " ")
     .trim();
-  const title = wsList.length === 1 ? `WinARP · ${cleanSingle || "Windscribe"}` : `WinARP · ${wsList.length} Locations`;
-  return `//profile-title: ${title}\n${JSON.stringify(cfg, null, 2)}`;
+  return wsList.length === 1 ? `WinARP · ${cleanSingle || "Windscribe"}` : `WinARP · ${wsList.length} Locations`;
+}
+
+export function buildHiddifyText(warp, wsList, opts = {}) {
+  const cfg = buildHiddifyConfig(warp, wsList, opts);
+  return `//profile-title: ${formatHiddifyProfileTitle(wsList)}\n${JSON.stringify(cfg, null, 2)}`;
+}
+
+export function buildVlessHiddifyConfig(vless, wsList, opts = {}) {
+  if (!vless) throw new Error("VLESS link is not set.");
+  if (!Array.isArray(wsList) || wsList.length === 0) {
+    throw new Error("At least one Windscribe config is required.");
+  }
+
+  const outerTag = "outer-0 §hide§";
+  const vlessOutbound = buildSingboxVlessOutbound(vless, opts, outerTag);
+  const seenTags = new Set(["direct", outerTag]);
+  const wgEndpoints = wsList.map((ws) => {
+    const wgTag = makeUniqueTag(`WS ${ws.name} · ${vless.remark}`, seenTags);
+    return buildSingboxWgEndpoint({
+      tag: wgTag,
+      ws,
+      detour: outerTag,
+      innerMtu: opts.innerMtu,
+      keepalive: 0
+    });
+  });
+
+  return {
+    log: { level: "info" },
+    outbounds: [{ type: "direct", tag: "direct" }, vlessOutbound],
+    endpoints: wgEndpoints
+  };
+}
+
+export function buildVlessHiddifyText(vless, wsList, opts = {}) {
+  const cfg = buildVlessHiddifyConfig(vless, wsList, opts);
+  return `//profile-title: ${formatHiddifyProfileTitle(wsList)}\n${JSON.stringify(cfg, null, 2)}`;
 }
 
 export function buildDesktop(warp, ws, opts = {}) {

@@ -12,9 +12,16 @@ import {
   buildThroneConfig,
   buildThroneLinks,
   buildThroneXrayConfig,
+  buildVlessDesktop,
+  buildVlessHiddifyConfig,
+  buildVlessHiddifyText,
+  buildVlessMobileList,
+  buildVlessThroneLinks,
+  buildVlessThroneXrayConfig,
   buildXrayConfig,
   generateMasqueEndpoints,
   parseCustomEndpoints,
+  parseVlessLink,
   parseWarpKey,
   parseWarpPoolEntry,
   parseWindscribeConf
@@ -537,4 +544,117 @@ test("buildThroneXrayConfig emits clean outbounds-only Xray array for Throne Des
   assert.equal(list[1].outbounds[1].settings.address, "162.159.198.22");
   assert.equal(list[1].outbounds[1].settings.port, 8443);
   assert.notEqual(list[1].outbounds[1].streamSettings.tlsSettings.serverName, "tgju.org");
+});
+
+test("parseVlessLink parses REALITY, WS+TLS, XHTTP+extra, gRPC, IPv6 and rejects invalid input", () => {
+  const reality = parseVlessLink(
+    "vless://11111111-1111-1111-1111-111111111111@203.0.113.5:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.apple.com&fp=chrome&pbk=pubKey123&sid=a1b2&spx=%2Ftest&type=tcp#MCI-Reality"
+  );
+  assert.equal(reality.uuid, "11111111-1111-1111-1111-111111111111");
+  assert.equal(reality.host, "203.0.113.5");
+  assert.equal(reality.port, 443);
+  assert.equal(reality.type, "tcp");
+  assert.equal(reality.security, "reality");
+  assert.equal(reality.flow, "xtls-rprx-vision");
+  assert.equal(reality.sni, "www.apple.com");
+  assert.equal(reality.fp, "chrome");
+  assert.equal(reality.pbk, "pubKey123");
+  assert.equal(reality.sid, "a1b2");
+  assert.equal(reality.spx, "/test");
+  assert.equal(reality.remark, "MCI-Reality");
+
+  const wsTls = parseVlessLink(
+    "vless://22222222-2222-2222-2222-222222222222@[2001:db8::9]:8443?security=tls&type=websocket&host=cdn.example.com&path=%2Fws%3Fed%3D2048&sni=cdn.example.com&alpn=h2,http/1.1&allowInsecure=1#WS-Edge"
+  );
+  assert.equal(wsTls.host, "2001:db8::9");
+  assert.equal(wsTls.port, 8443);
+  assert.equal(wsTls.type, "ws");
+  assert.equal(wsTls.security, "tls");
+  assert.equal(wsTls.hostHeader, "cdn.example.com");
+  assert.equal(wsTls.path, "/ws?ed=2048");
+  assert.deepEqual(wsTls.alpn, ["h2", "http/1.1"]);
+  assert.equal(wsTls.allowInsecure, true);
+
+  const xhttp = parseVlessLink(
+    `vless://33333333-3333-3333-3333-333333333333@x.example.com:443?type=splithttp&security=reality&pbk=pk&mode=packet-up&extra=${encodeURIComponent('{"scMaxEachPostBytes":1000000}')}#XHTTP`
+  );
+  assert.equal(xhttp.type, "xhttp");
+  assert.equal(xhttp.mode, "packet-up");
+  assert.deepEqual(xhttp.extra, { scMaxEachPostBytes: 1000000 });
+
+  const grpc = parseVlessLink(
+    "vless://44444444-4444-4444-4444-444444444444@g.example.com:443?type=grpc&security=tls&serviceName=gun&mode=multi"
+  );
+  assert.equal(grpc.type, "grpc");
+  assert.equal(grpc.serviceName, "gun");
+  assert.equal(grpc.mode, "multi");
+  assert.equal(grpc.remark, "g.example.com");
+
+  assert.throws(() => parseVlessLink("vmess://abc"), /No vless:\/\//);
+  assert.throws(() => parseVlessLink("vless://@example.com:443"), /UUID/);
+  assert.throws(() => parseVlessLink("vless://1111@example.com:443?security=reality"), /pbk/);
+  assert.throws(() => parseVlessLink("vless://1111@example.com:443?type=xhttp&extra=notjson"), /extra/);
+});
+
+test("buildVlessXray, Throne, and Hiddify builders chain WireGuard over VLESS", () => {
+  const ws = parseWindscribeConf(
+    "[Interface]\nPrivateKey=priv==\nAddress=10.5.5.5/32\n[Peer]\nPublicKey=pub==\nEndpoint=198.51.100.10:443",
+    "Zurich.conf"
+  );
+  const reality = parseVlessLink(
+    "vless://11111111-1111-1111-1111-111111111111@203.0.113.5:443?flow=xtls-rprx-vision-udp443&security=reality&sni=www.apple.com&fp=chrome&pbk=pubKey123&sid=aa&type=tcp#RealityNode"
+  );
+  const wsTls = parseVlessLink(
+    "vless://22222222-2222-2222-2222-222222222222@cdn.example.com:443?type=ws&security=tls&host=cdn.example.com&path=%2Fws#WsNode"
+  );
+  const xhttp = parseVlessLink(
+    "vless://33333333-3333-3333-3333-333333333333@x.example.com:443?type=xhttp&security=reality&pbk=pk&path=%2Fx&mode=auto#XhttpNode"
+  );
+
+  const mobile = buildVlessMobileList(reality, [ws], { innerMtu: 1180 });
+  assert.equal(mobile.length, 1);
+  assert.equal(mobile[0].remarks, "WS Zurich · RealityNode");
+  assert.equal(mobile[0].outbounds[0].protocol, "wireguard");
+  assert.equal(mobile[0].outbounds[0].streamSettings.sockopt.dialerProxy, "outer");
+  assert.equal(mobile[0].outbounds[1].protocol, "vless");
+  assert.equal(mobile[0].outbounds[1].tag, "outer");
+  assert.equal(mobile[0].outbounds[1].streamSettings.security, "reality");
+  assert.equal(mobile[0].outbounds[1].streamSettings.realitySettings.publicKey, "pubKey123");
+
+  const desktopWs = buildVlessDesktop(wsTls, ws, { finalmask: true, fingerprint: "randomized" });
+  assert.equal(desktopWs.outbounds[1].streamSettings.wsSettings.path, "/ws");
+  assert.equal(desktopWs.outbounds[1].streamSettings.tlsSettings.fingerprint, "randomized");
+  assert.equal(desktopWs.outbounds[1].streamSettings.finalmask.tcp[0].settings.lengths[0], "10-30");
+
+  const mobileXhttp = buildVlessMobileList(xhttp, [ws], {});
+  assert.equal(mobileXhttp[0].outbounds[1].streamSettings.network, "xhttp");
+  assert.equal(mobileXhttp[0].outbounds[1].streamSettings.xhttpSettings.path, "/x");
+
+  const thronePc = buildVlessThroneXrayConfig(reality, [ws], { innerMtu: 1180 });
+  assert.equal(thronePc.length, 1);
+  assert.equal(thronePc[0].inbounds, undefined);
+  assert.equal(thronePc[0].outbounds.length, 2);
+
+  const throneLinks = buildVlessThroneLinks(xhttp, [ws], {});
+  assert.equal(throneLinks.length, 1);
+  const b64 = throneLinks[0].slice("throne://add/".length);
+  const decoded = JSON.parse(Buffer.from(b64.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
+  assert.equal(decoded.type, "custom");
+  assert.equal(decoded.subtype, "xrayfullconfig");
+  const innerCfg = JSON.parse(decoded.config);
+  assert.equal(innerCfg.outbounds[0].streamSettings.sockopt.dialerProxy, "outer");
+  assert.equal(innerCfg.outbounds[1].streamSettings.network, "xhttp");
+
+  const hiddify = buildVlessHiddifyConfig(reality, [ws], {});
+  assert.equal(hiddify.outbounds[1].type, "vless");
+  assert.equal(hiddify.outbounds[1].tag, "outer-0 §hide§");
+  assert.equal(hiddify.outbounds[1].flow, "xtls-rprx-vision");
+  assert.equal(hiddify.outbounds[1].packet_encoding, "xudp");
+  assert.equal(hiddify.outbounds[1].tls.reality.public_key, "pubKey123");
+  assert.equal(hiddify.endpoints[0].detour, "outer-0 §hide§");
+  assert.equal(hiddify.endpoints[0].peers[0].persistent_keepalive_interval, undefined);
+
+  const hiddifyText = buildVlessHiddifyText(wsTls, [ws], { finalmask: true });
+  assert.ok(hiddifyText.startsWith("//profile-title: WinARP · Zurich\n"));
+  assert.throws(() => buildVlessHiddifyConfig(xhttp, [ws], {}), /does not support VLESS xhttp/);
 });

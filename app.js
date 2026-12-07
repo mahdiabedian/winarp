@@ -4,13 +4,19 @@ import {
   buildMobileList,
   buildThroneLinks,
   buildThroneXrayConfig,
+  buildVlessDesktop,
+  buildVlessHiddifyText,
+  buildVlessMobileList,
+  buildVlessThroneLinks,
+  buildVlessThroneXrayConfig,
   generateMasqueEndpoints,
   isIpAddress,
+  parseVlessLink,
   parseWarpKey,
   parseWarpPoolEntry,
   parseWindscribeConf
-} from "./src/core.js?v=20261207a";
-import { t } from "./src/i18n.js?v=20261207a";
+} from "./src/core.js?v=20261207b";
+import { t } from "./src/i18n.js?v=20261207b";
 
 const STORAGE_API_KEY = "winarp_api_url";
 const STORAGE_PRESET_KEY = "winarp_api_preset";
@@ -29,10 +35,12 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   lang: localStorage.getItem(STORAGE_LANG_KEY) === "fa" ? "fa" : "en",
+  outerMode: "warp", // "warp" | "vless"
   warp: null,
   warpSourceKey: "",
   warpSourceVars: {},
   warpSourceRaw: "",
+  vless: null,
   poolCache: null,
   poolUsed: new Set(),
   endpointList: [],
@@ -77,6 +85,12 @@ function applyLang(lang) {
     setStatus("warpStatus", tr("warpStatusLoaded", { source: srcLabel }), "ok");
   } else {
     setStatus("warpStatus", tr("warpStatusIdle"));
+  }
+
+  if (state.vless) {
+    setStatus("vlessStatus", tr("vlessStatusLoaded", { name: state.vless.remark }), "ok");
+  } else {
+    setStatus("vlessStatus", tr("vlessStatusIdle"));
   }
 
   syncApiPresetUi();
@@ -183,16 +197,21 @@ function updateOutput() {
     regenEndpoints();
   }
 
-  if (!state.warp || state.wsList.length === 0) {
+  const hasOuter = state.outerMode === "vless" ? !!state.vless : !!state.warp;
+  if (!hasOuter || state.wsList.length === 0) {
     outEl.value = "";
     copyBtn.disabled = true;
     dlBtn.disabled = true;
-    setStatus("outStatus", tr("outStatusIdle"));
+    setStatus("outStatus", tr(state.outerMode === "vless" ? "outStatusIdleVless" : "outStatusIdle"));
     return;
   }
 
   const opts = getOpts();
-  if ($("masquePortPreset").value === "custom" && (opts.masquePort < 1 || opts.masquePort > 65535)) {
+  if (
+    state.outerMode === "warp" &&
+    $("masquePortPreset").value === "custom" &&
+    (opts.masquePort < 1 || opts.masquePort > 65535)
+  ) {
     outEl.value = "";
     copyBtn.disabled = true;
     dlBtn.disabled = true;
@@ -210,7 +229,28 @@ function updateOutput() {
   try {
     let outStr = "";
     let profileCount = 1;
-    if (state.tab === "desktop") {
+    if (state.outerMode === "vless") {
+      if (state.tab === "desktop") {
+        const idx = Math.min(state.desktopIndex, state.wsList.length - 1);
+        const data = buildVlessDesktop(state.vless, state.wsList[idx], opts);
+        outStr = JSON.stringify(data, null, 2);
+      } else if (state.tab === "thronePc") {
+        const data = buildVlessThroneXrayConfig(state.vless, state.wsList, opts);
+        outStr = JSON.stringify(data, null, 2);
+        profileCount = data.length;
+      } else if (state.tab === "throne") {
+        const links = buildVlessThroneLinks(state.vless, state.wsList, opts);
+        outStr = links.join("\n");
+        profileCount = links.length;
+      } else if (state.tab === "hiddify") {
+        outStr = buildVlessHiddifyText(state.vless, state.wsList, opts);
+        profileCount = state.wsList.length;
+      } else {
+        const data = buildVlessMobileList(state.vless, state.wsList, opts);
+        outStr = JSON.stringify(data, null, 2);
+        profileCount = data.length;
+      }
+    } else if (state.tab === "desktop") {
       const idx = Math.min(state.desktopIndex, state.wsList.length - 1);
       const ep = state.endpointList[0] || { server: opts.masqueEndpoint, port: opts.masquePort };
       const data = buildDesktop(state.warp, state.wsList[idx], {
@@ -598,6 +638,71 @@ $("btnParseWarp").addEventListener("click", () => {
     applyWarpData($("warpJsonInput").value, "warpSourcePaste");
   } catch (err) {
     setStatus("warpStatus", tr("warpStatusParseErr", { msg: err.message }), "err");
+  }
+});
+
+function renderVlessMeta() {
+  const box = $("vlessMeta");
+  if (!state.vless) {
+    box.classList.remove("show");
+    return;
+  }
+  $("vlessMetaHost").textContent = `${state.vless.host}:${state.vless.port}`;
+  $("vlessMetaType").textContent = state.vless.type || "tcp";
+  $("vlessMetaSec").textContent = state.vless.security || "none";
+  $("vlessMetaName").textContent = state.vless.remark || "-";
+  box.classList.add("show");
+}
+
+function applyVlessInput(silentIfEmpty = false) {
+  const raw = $("vlessInput").value.trim();
+  if (!raw) {
+    state.vless = null;
+    renderVlessMeta();
+    if (!silentIfEmpty) setStatus("vlessStatus", tr("vlessStatusIdle"));
+    updateOutput();
+    return;
+  }
+  try {
+    state.vless = parseVlessLink(raw);
+    renderVlessMeta();
+    setStatus("vlessStatus", tr("vlessStatusLoaded", { name: state.vless.remark }), "ok");
+    updateOutput();
+  } catch (err) {
+    state.vless = null;
+    renderVlessMeta();
+    setStatus("vlessStatus", tr("vlessStatusErr", { msg: err.message }), "err");
+    updateOutput();
+  }
+}
+
+function setOuterMode(mode) {
+  state.outerMode = mode === "vless" ? "vless" : "warp";
+  const isVless = state.outerMode === "vless";
+  $("outerTabWarp").classList.toggle("active", !isVless);
+  $("outerTabVless").classList.toggle("active", isVless);
+  $("warpPanel").classList.toggle("hidden", isVless);
+  $("vlessPanel").classList.toggle("hidden", !isVless);
+  document.querySelectorAll("[data-masque-only]").forEach((el) => {
+    el.classList.toggle("hidden", isVless);
+  });
+  if (!isVless) {
+    $("masqueCustomEndpointsWrap").classList.toggle("hidden", $("masqueEndpointPreset").value !== "custom");
+    $("masquePortWrap").classList.toggle("hidden", $("masquePortPreset").value !== "custom");
+  }
+  updateOutput();
+}
+
+$("outerTabWarp").addEventListener("click", () => setOuterMode("warp"));
+$("outerTabVless").addEventListener("click", () => setOuterMode("vless"));
+$("btnApplyVless").addEventListener("click", () => applyVlessInput(false));
+$("btnClearVless").addEventListener("click", () => {
+  $("vlessInput").value = "";
+  applyVlessInput(false);
+});
+$("vlessInput").addEventListener("input", () => {
+  if (/^\s*vless:\/\//i.test($("vlessInput").value) || !$("vlessInput").value.trim()) {
+    applyVlessInput(true);
   }
 });
 
