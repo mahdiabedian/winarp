@@ -234,12 +234,18 @@ export function parseWindscribeConf(text, filename = "") {
   };
 }
 
+function resolveFingerprint(fp) {
+  if (fp === "" || fp === "none" || fp === false) return "";
+  return String(fp || "chrome").trim();
+}
+
 export function buildMasqueOutbound(warp, opts = {}, tag = "warp") {
   const mode = opts.mode === "h3" ? "h3" : "h2";
   const endpoint = String(opts.masqueEndpoint || "162.159.198.2").trim();
   const port = Number(opts.masquePort || 443);
   const sni = String(opts.sni || DEFAULT_SNI).trim() || DEFAULT_SNI;
   const includeV6 = opts.includeV6 !== false;
+  const fingerprint = resolveFingerprint(opts.fingerprint);
 
   const address = [ensureCidr(warp.v4, 32)];
   if (includeV6 && warp.v6) {
@@ -255,6 +261,14 @@ export function buildMasqueOutbound(warp, opts = {}, tag = "warp") {
   const remoteDNS = rawRemoteDns.filter((d) => isIpAddress(d));
   if (remoteDNS.length === 0) remoteDNS.push("1.1.1.1");
 
+  const tlsSettings = {
+    serverName: sni,
+    alpn: [mode]
+  };
+  if (mode === "h2" && fingerprint) {
+    tlsSettings.fingerprint = fingerprint;
+  }
+
   const streamSettings = {
     method: "masque",
     masqueSettings: {
@@ -265,10 +279,7 @@ export function buildMasqueOutbound(warp, opts = {}, tag = "warp") {
       }
     },
     security: "tls",
-    tlsSettings: {
-      serverName: sni,
-      alpn: [mode]
-    }
+    tlsSettings
   };
 
   if (opts.finalmask) {
@@ -280,8 +291,8 @@ export function buildMasqueOutbound(warp, opts = {}, tag = "warp") {
                 type: "fragment",
                 settings: {
                   packets: "tlshello",
-                  lengths: ["100-200"],
-                  delays: ["10-20"]
+                  lengths: ["10-30"],
+                  delays: ["2-10"]
                 }
               }
             ]
@@ -501,35 +512,39 @@ export function generateMasqueEndpoints({
   })();
 
   const used = new Set();
-  const nextRndV4 = () => {
+  const nextRndV4 = (subnet = 198) => {
     for (let g = 0; g < 500; g++) {
-      const ip = `162.159.198.${randInt(1, 254)}`;
+      const ip = `162.159.${subnet}.${randInt(1, 254)}`;
       if (!used.has(ip) || used.size >= 254) {
         used.add(ip);
         return ip;
       }
     }
-    return `162.159.198.${randInt(1, 254)}`;
+    return `162.159.${subnet}.${randInt(1, 254)}`;
   };
+  const nextRndV4All = () => nextRndV4(randInt(0, 1) === 0 ? 198 : 199);
   const nextRndV6 = () => {
     for (let g = 0; g < 500; g++) {
-      const ip = `2606:4700:103:0:${randHex()}:${randHex()}:${randHex()}:${randHex()}`;
+      const block = randInt(0, 1) === 0 ? "103" : "104";
+      const ip = `2606:4700:${block}:0:${randHex()}:${randHex()}:${randHex()}:${randHex()}`;
       if (!used.has(ip)) {
         used.add(ip);
         return ip;
       }
     }
-    return `2606:4700:103:0:${randHex()}:${randHex()}:${randHex()}:${randHex()}`;
+    return `2606:4700:${randInt(0, 1) === 0 ? "103" : "104"}:0:${randHex()}:${randHex()}:${randHex()}:${randHex()}`;
   };
 
   let rawEntries = [];
   if (preset === "rnd4") {
-    for (let i = 0; i < total; i++) rawEntries.push({ server: nextRndV4(), port: null });
+    for (let i = 0; i < total; i++) rawEntries.push({ server: nextRndV4(198), port: null });
+  } else if (preset === "rnd4_all") {
+    for (let i = 0; i < total; i++) rawEntries.push({ server: nextRndV4All(), port: null });
   } else if (preset === "rnd6") {
     for (let i = 0; i < total; i++) rawEntries.push({ server: nextRndV6(), port: null });
   } else if (preset === "rnd") {
     for (let i = 0; i < total; i++) {
-      rawEntries.push({ server: i % 2 === 0 ? nextRndV4() : nextRndV6(), port: null });
+      rawEntries.push({ server: i % 2 === 0 ? nextRndV4All() : nextRndV6(), port: null });
     }
   } else if (preset === "official4") {
     const list = ["162.159.198.2", "162.159.199.2"];
@@ -656,6 +671,7 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
   const includeV6 = opts.includeV6 !== false;
   const iranDirect = opts.iranDirect !== false;
   const innerMtu = Number(opts.innerMtu || 1200);
+  const fingerprint = resolveFingerprint(opts.fingerprint);
 
   const warpAddress = [ensureCidr(warp.v4, 32)];
   if (includeV6 && warp.v6) {
@@ -740,6 +756,30 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
     ];
   }
 
+  const masqueTls = { enabled: true, server_name: sni };
+  if (mode === "h2" && fingerprint) {
+    masqueTls.utls = { enabled: true, fingerprint };
+  }
+  const masqueEndpoint = {
+    type: "masque",
+    tag: "warp",
+    server: ep.server,
+    server_port: Number(ep.port),
+    private_key: warp.priv,
+    peer_public_key: warp.pub,
+    http_version: mode === "h3" ? 3 : 2,
+    mtu: 1280,
+    address: warpAddress,
+    tls: masqueTls
+  };
+  if (mode === "h2" && opts.finalmask) {
+    masqueEndpoint.tls_fragment = {
+      enabled: true,
+      size: "10-30",
+      sleep: "2-5"
+    };
+  }
+
   const config = {
     log: { level: "info" },
     dns: dnsConfig,
@@ -758,18 +798,7 @@ export function buildThroneFullConfig({ warp, ws, ep, sni, opts = {} }) {
     ],
     outbounds: [{ type: "direct", tag: "direct" }],
     endpoints: [
-      {
-        type: "masque",
-        tag: "warp",
-        server: ep.server,
-        server_port: Number(ep.port),
-        private_key: warp.priv,
-        peer_public_key: warp.pub,
-        http_version: mode === "h3" ? 3 : 2,
-        mtu: 1280,
-        address: warpAddress,
-        tls: { enabled: true, server_name: sni }
-      },
+      masqueEndpoint,
       buildSingboxWgEndpoint({
         tag: "proxy",
         ws,

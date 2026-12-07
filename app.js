@@ -9,8 +9,8 @@ import {
   parseWarpKey,
   parseWarpPoolEntry,
   parseWindscribeConf
-} from "./src/core.js?v=20261205a";
-import { t } from "./src/i18n.js?v=20261205a";
+} from "./src/core.js?v=20261207a";
+import { t } from "./src/i18n.js?v=20261207a";
 
 const STORAGE_API_KEY = "winarp_api_url";
 const STORAGE_PRESET_KEY = "winarp_api_preset";
@@ -156,6 +156,7 @@ function getOpts() {
     masqueEndpoint: state.endpointList[0]?.server || "162.159.198.2",
     masquePort,
     mode: $("mode").value,
+    fingerprint: $("fingerprint").value,
     sni: $("sni").value.trim() || "tgju.org",
     rotateSni: $("rotateSni").checked,
     variantsPerLocation: Number($("variantsPerLoc").value) || 1,
@@ -695,6 +696,7 @@ $("sni").addEventListener("input", () => {
 
 [
   "mode",
+  "fingerprint",
   "rotateSni",
   "innerMtu",
   "dns",

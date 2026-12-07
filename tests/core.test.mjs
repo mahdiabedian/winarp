@@ -167,11 +167,14 @@ Endpoint = fra.example.com:443`,
   assert.equal(mq.settings.port, 443);
   assert.equal(mq.streamSettings.method, "masque");
   assert.deepEqual(mq.streamSettings.tlsSettings.alpn, ["h2"]);
+  assert.equal(mq.streamSettings.tlsSettings.fingerprint, "chrome");
   assert.deepEqual(mq.streamSettings.masqueSettings.warp.address, [
     "172.16.0.2/32",
     "2606:4700:110:8a36::2/128"
   ]);
   assert.equal(mq.streamSettings.finalmask.tcp[0].type, "fragment");
+  assert.deepEqual(mq.streamSettings.finalmask.tcp[0].settings.lengths, ["10-30"]);
+  assert.deepEqual(mq.streamSettings.finalmask.tcp[0].settings.delays, ["2-10"]);
 
   assert.ok(cfg.routing.rules.some((r) => r.network === "udp" && r.port === "443" && r.outboundTag === "block"));
   assert.ok(cfg.routing.rules.some((r) => r.outboundTag === "direct" && r.ip?.includes("geoip:ir")));
@@ -196,12 +199,18 @@ test("buildXrayConfig respects routing toggles and h3 noise finalmask", () => {
 
   const mq = cfg.outbounds[1];
   assert.deepEqual(mq.streamSettings.tlsSettings.alpn, ["h3"]);
+  assert.equal(mq.streamSettings.tlsSettings.fingerprint, undefined);
   assert.equal(mq.streamSettings.finalmask.udp[0].type, "noise");
   assert.equal(mq.streamSettings.finalmask.udp[0].settings.noise[0].type, "exp");
   assert.deepEqual(mq.streamSettings.masqueSettings.warp.address, ["172.16.0.2/32"]);
   assert.deepEqual(cfg.dns.servers, ["8.8.8.8", "1.1.1.1"]);
   assert.ok(!cfg.routing.rules.some((r) => r.port === "443"));
   assert.ok(!cfg.routing.rules.some((r) => r.ip?.includes("geoip:ir")));
+
+  const noFpCfg = buildDesktop(warp, ws, { mode: "h2", fingerprint: "none" });
+  assert.equal(noFpCfg.outbounds[1].streamSettings.tlsSettings.fingerprint, undefined);
+  const randFpCfg = buildDesktop(warp, ws, { mode: "h2", fingerprint: "randomized" });
+  assert.equal(randFpCfg.outbounds[1].streamSettings.tlsSettings.fingerprint, "randomized");
 
   const list = buildMobileList(warp, [ws, ws], {});
   assert.equal(list.length, 2);
@@ -248,16 +257,23 @@ test("generateMasqueEndpoints generates diverse IPv4, IPv6, backup, custom, and 
     assert.ok(MASQUE_PORTS.includes(x.port));
   });
 
+  const v4All = generateMasqueEndpoints({ preset: "rnd4_all", count: 8, portMode: "443" });
+  assert.equal(v4All.length, 8);
+  v4All.forEach((x) => {
+    assert.match(x.server, /^162\.159\.19[89]\.(\d+)$/);
+    assert.equal(x.port, 443);
+  });
+
   const v6 = generateMasqueEndpoints({ preset: "rnd6", count: 3, portMode: "8443" });
   assert.equal(v6.length, 3);
   v6.forEach((x) => {
-    assert.match(x.server, /^2606:4700:103:0:/);
+    assert.match(x.server, /^2606:4700:10[34]:0:/);
     assert.equal(x.port, 8443);
   });
 
   const mix = generateMasqueEndpoints({ preset: "rnd", count: 4, portMode: "443" });
-  assert.match(mix[0].server, /^162\.159\.198\./);
-  assert.match(mix[1].server, /^2606:4700:103:0:/);
+  assert.match(mix[0].server, /^162\.159\.19[89]\./);
+  assert.match(mix[1].server, /^2606:4700:10[34]:0:/);
 
   const bk = generateMasqueEndpoints({ preset: "backup", count: 4, portMode: "443" });
   assert.ok(bk.some((x) => BACKUP_MASQUE_ENDPOINTS.includes(x.server)));
@@ -334,7 +350,8 @@ test("buildThroneLinks emits throne://add/<base64url> fullconfig links for Andro
     masquePort: 8443,
     sni: "tgju.org",
     innerMtu: 1180,
-    blockQuic: true
+    blockQuic: true,
+    finalmask: true
   });
   assert.equal(singleLinks.length, 1);
   const payload0 = decodeLink(singleLinks[0]);
@@ -385,6 +402,8 @@ test("buildThroneLinks emits throne://add/<base64url> fullconfig links for Andro
   assert.equal(cfg0.endpoints[0].server, "162.159.198.42");
   assert.equal(cfg0.endpoints[0].server_port, 8443);
   assert.equal(cfg0.endpoints[0].tls.server_name, "tgju.org");
+  assert.deepEqual(cfg0.endpoints[0].tls.utls, { enabled: true, fingerprint: "chrome" });
+  assert.deepEqual(cfg0.endpoints[0].tls_fragment, { enabled: true, size: "10-30", sleep: "2-5" });
   assert.equal(cfg0.endpoints[1].type, "wireguard");
   assert.equal(cfg0.endpoints[1].tag, "proxy");
   assert.equal(cfg0.endpoints[1].detour, "warp");
@@ -414,8 +433,19 @@ test("buildThroneLinks emits throne://add/<base64url> fullconfig links for Andro
   assert.equal(cfgA.experimental, undefined);
   assert.ok(!cfgA.route.rules.some((r) => r.domain_suffix?.includes(".ir") || r.rule_set));
   assert.equal(cfgA.endpoints[0].http_version, 3);
+  assert.equal(cfgA.endpoints[0].tls.utls, undefined);
+  assert.equal(cfgA.endpoints[0].tls_fragment, undefined);
   assert.notEqual(cfgA.endpoints[0].tls.server_name, cfgB.endpoints[0].tls.server_name);
   assert.ok(!cfgA.route.rules.some((r) => r.protocol === "quic"));
+
+  const plainH2Links = buildThroneLinks(warp, [ws], {
+    mode: "h2",
+    fingerprint: "none",
+    finalmask: false
+  });
+  const plainH2Cfg = JSON.parse(decodeLink(plainH2Links[0]).config);
+  assert.equal(plainH2Cfg.endpoints[0].tls.utls, undefined);
+  assert.equal(plainH2Cfg.endpoints[0].tls_fragment, undefined);
 });
 
 test("buildHiddifyConfig hides MASQUE outbounds with §hide§ and detours WireGuard endpoints through them", () => {
